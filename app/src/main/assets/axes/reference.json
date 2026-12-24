@@ -1,0 +1,37 @@
+{
+  "name": "参考轴",
+  "servants": [
+    { "pos": 1, "label": "光之高扬斯卡娅" },
+    { "pos": 2, "label": "光之高扬斯卡娅" },
+    { "pos": 3, "label": "U－奥尔加玛丽" }
+  ],
+  "turns": [
+    { "actions": [
+      { "op": "skill", "servant": 3, "slot": 2 },
+      { "op": "skill", "servant": 1, "slot": 3, "target": 3 },
+      { "op": "skill", "servant": 2, "slot": 3, "target": 3 },
+      { "op": "attack" },
+      { "op": "pickNoble", "servant": 3 },
+      { "op": "pick", "type": "ANY" },
+      { "op": "pick", "type": "ANY" }
+    ]},
+    { "actions": [
+      { "op": "skill", "servant": 3, "slot": 1 },
+      { "op": "skill", "servant": 1, "slot": 1, "target": 3 },
+      { "op": "skill", "servant": 2, "slot": 1, "target": 3 },
+      { "op": "attack" },
+      { "op": "pickNoble", "servant": 3 },
+      { "op": "pick", "type": "BUSTER" },
+      { "op": "pick", "type": "BUSTER" }
+    ]},
+    { "actions": [
+      { "op": "skill", "servant": 3, "slot": 2 },
+      { "op": "skill", "servant": 3, "slot": 1 },
+      { "op": "masterSkill", "slot": 1 },
+      { "op": "attack" },
+      { "op": "pickNoble", "servant": 3 },
+      { "op": "pick", "type": "BUSTER" },
+      { "op": "pick", "type": "BUSTER" }
+    ]}
+  ]
+}

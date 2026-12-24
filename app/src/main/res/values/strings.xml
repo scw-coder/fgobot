@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FGO 观察器</string>
+    <string name="need_overlay_permission">需要悬浮窗权限才能把状态显示在游戏之上</string>
+    <string name="grant_overlay">去授权</string>
+    <string name="start_observe">开始观察</string>
+    <string name="stop_observe">停止</string>
+    <string name="notif_channel">观察器运行中</string>
+    <string name="inject_service_desc">用于把预设战斗轴的点击发给游戏。仅在你手动开启后生效。</string>
+    <string name="grant_accessibility">去开启</string>
+    <string name="accessibility_on">已开启</string>
+    <string name="start_battle">开始跑轴</string>
+    <string name="stop_battle">停止跑轴</string>
+    <string name="axis_save">保存</string>
+    <string name="axis_add_turn">＋ 加回合</string>
+    <string name="axis_del_turn">删本回合</string>
+    <string name="axis_add_skill">＋ 从者技能</string>
+    <string name="axis_add_master">＋ 御主技能</string>
+    <string name="axis_add_order_change">＋ 换人</string>
+    <string name="axis_pick_servant">选从者</string>
+    <string name="axis_free_slot">任意（不参与）</string>
+    <!-- Task 7：轴列表 -->
+    <string name="axis_list_title">预设轴</string>
+    <string name="axis_new">新建</string>
+    <string name="axis_duplicate">复制</string>
+    <string name="axis_rename">重命名</string>
+    <string name="axis_delete">删除</string>
+    <string name="axis_set_current">设为当前</string>
+    <string name="axis_edit">编辑</string>
+    <string name="axis_backup">备份</string>
+    <string name="axis_label_note">从者名字现在参与开打前的阵容核对，必须是 servants.tsv 里的正式名——用编辑器的「选从者」选择器填就对了。写错或留空会在开打前停机。</string>
+    <!-- CC BY-NC-SA 4.0 要求 App 内有一处可见署名，见 assets/servants.tsv 文件头。 -->
+    <string name="data_attribution">从者名录来自 Mooncell（fgo.wiki，CC BY-NC-SA 4.0），职阶、星级及礼装数据来自 Atlas Academy。</string>
+
+    <!-- Task 8：悬浮窗与主页入口 -->
+    <string name="open_app">回App</string>
+    <string name="switch_axis">切轴</string>
+    <string name="axis_list_entry">管理预设轴</string>
+    <string name="axis_count">共 %1$d 条</string>
+    <string name="collapse">收起</string>
+
+    <!-- 子项目 E Task 7：App 设置 -->
+    <string name="skill_speed_up">技能动画加速</string>
+
+    <!-- 子项目 E Task 8：编辑器的先看牌与按从者选卡 -->
+    <string name="axis_peek_cards">先看牌（没有指定从者的卡就停下）</string>
+    <string name="axis_any_servant">任意从者</string>
+    <string name="axis_or_else">否则</string>
+    <string name="axis_add_or_else">+ 否则</string>
+
+    <!-- 子项目 A Task 5：编辑器选从者带职介星级与助战 -->
+    <string name="axis_team_header">队伍配置</string>
+    <string name="axis_pick_class">职介</string>
+    <string name="axis_support">助战</string>
+    <string name="axis_class_unset">未选职介</string>
+
+    <!-- 子项目 A Task 14：助战的最低从者等级与宝具等级 -->
+    <string name="axis_support_minimum">助战要求</string>
+    <string name="axis_min_level">等级</string>
+    <string name="axis_min_np">宝具</string>
+    <string name="axis_min_unset">不限</string>
+    <string name="axis_min_title">助战最低%1$s</string>
+    <string name="axis_support_grand">冠位</string>
+    <string name="update_app">更新应用</string>
+    <string name="update_title">确认更新应用？</string>
+    <string name="update_message">当前版本为 v%1$s。确认后将打开 GitHub 最新发布页。如有新版，请下载 fgobot.apk 并按系统提示安装。</string>
+    <string name="update_confirm">确认更新</string>
+    <string name="update_no_browser">无法打开发布页，请检查是否安装了浏览器。</string>
+</resources>

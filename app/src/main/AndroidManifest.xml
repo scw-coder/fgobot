@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".FgobotApplication"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true">
+
+
+        <meta-data
+            android:name="fgobot.build_id"
+            android:value="@string/fgobot_build_id" />
+
+        <activity
+            android:name=".MainActivity"
+            android:theme="@style/AxisEditorTheme"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 截屏必须由 mediaProjection 类型的前台服务持有(Android 10+) -->
+        <service
+            android:name=".OverlayService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <!-- 注入层，实现见 InjectService 类注释（Task 0 的广播探针已在 Task 11 拆除，
+             现在只由执行引擎在同进程内经 InputInjector 调用，不经任何 IPC）。
+             android:exported="true" 在这里不是漏洞：无障碍服务要求系统能绑定它，
+             而 android:permission="BIND_ACCESSIBILITY_SERVICE" 只有系统自己持有，
+             第三方应用即使知道 exported=true 也绑不上——这条 permission 才是真正
+             的准入控制，漏了它系统会直接拒绝加载这个服务。 -->
+        <service
+            android:name=".InjectService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/inject_service" />
+        </service>
+
+        <!-- 两个编辑界面都只在 App 内部跳转，exported 必须是 false：
+             它们能读写轴库，exported=true 等于让设备上任何应用都能拉起来改你的轴，
+             是白给的攻击面。验证时也不要临时翻成 true —— 从 MainActivity 的
+             「预设轴」按钮进得去，没有那个必要。 -->
+        <activity
+            android:name=".AxisEditActivity"
+            android:exported="false"
+            android:label="编辑轴"
+            android:theme="@style/AxisEditorTheme" />
+
+        <activity
+            android:name=".AxisListActivity"
+            android:exported="false"
+            android:label="预设轴"
+            android:theme="@style/AxisEditorTheme" />
+
+    </application>
+</manifest>

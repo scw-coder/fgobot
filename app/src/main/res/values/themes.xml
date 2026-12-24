@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 三个 Activity 共用自绘标题栏；内容容器单独处理系统栏边距。 -->
+    <style name="AxisEditorTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F3F7FE</item>
+        <item name="android:colorAccent">#235ED8</item>
+        <item name="android:textColorPrimary">#162C50</item>
+        <item name="android:textColorSecondary">#536A87</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+</resources>
