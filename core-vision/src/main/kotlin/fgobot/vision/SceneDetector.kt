@@ -128,18 +128,22 @@ class SceneDetector(private val threshold: Float = MATCH_THRESHOLD) {
  */
 internal class ScaledTemplate(private val resourcePath: String) {
 
-    private val base: Frame by lazy { TemplateIO.loadResource(resourcePath) }
+    private class Images(val base: Frame) {
+        val scaled = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Frame>()
+    }
+
+    private val images by TemplateIO.cached { Images(TemplateIO.loadResource(resourcePath)) }
 
     // ConcurrentHashMap，而非普通 HashMap：SceneDetector 实例可能被截图回调线程和
     // 主循环线程共用，并发的 getOrPut 在 HashMap 扩容期可能死循环或丢更新。
     // 成本可忽略——分辨率种类少，命中率接近 100%。
-    private val cache = java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, Frame>()
-
     fun forFrame(frame: Frame): Frame {
+        val current = images
+        val base = current.base
         if (frame.width == Rois.REFERENCE_WIDTH && frame.height == Rois.REFERENCE_HEIGHT) return base
         val targetW = scaledDimension(base.width, frame.width, Rois.REFERENCE_WIDTH)
         val targetH = scaledDimension(base.height, frame.height, Rois.REFERENCE_HEIGHT)
-        return cache.getOrPut(targetW to targetH) { base.scaledTo(targetW, targetH) }
+        return current.scaled.getOrPut(targetW to targetH) { base.scaledTo(targetW, targetH) }
     }
 
     private fun scaledDimension(baseLen: Int, frameLen: Int, referenceLen: Int): Int =

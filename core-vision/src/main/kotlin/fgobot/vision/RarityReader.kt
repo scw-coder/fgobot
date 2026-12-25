@@ -37,7 +37,7 @@ object RarityReader {
         (xs.min() - SLOT_DX)..(xs.max() + SLOT_DX)
     }
 
-    private val star: GradientTemplate by lazy {
+    private val star: GradientTemplate by TemplateIO.cached {
         val image = TemplateIO.loadResource("fgobot/templates/rarity_star.tpl")
         require(image.width == 2 * (HALF + TRIM) && image.height == 2 * (HALF + TRIM)) {
             "星模板尺寸 ${image.width}x${image.height}，应为 ${2 * (HALF + TRIM)} 见方"

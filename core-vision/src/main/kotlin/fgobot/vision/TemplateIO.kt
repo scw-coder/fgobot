@@ -49,8 +49,27 @@ object TemplateIO {
             ?: error("classpath 中找不到模板：$path")
     }
 
+    @Synchronized
     fun setResourceOpener(opener: (String) -> InputStream) {
         openResource = opener
+        generation = Any()
+    }
+
+    @Volatile private var generation = Any()
+
+    /** Rebuild derived images on first use after a resource switch, including singleton readers. */
+    internal fun <T : Any> cached(load: () -> T) = ResourceCache(load)
+
+    internal class ResourceCache<T : Any>(private val load: () -> T) {
+        @Volatile private var entry: Pair<Any, T>? = null
+
+        operator fun getValue(owner: Any?, property: kotlin.reflect.KProperty<*>): T {
+            entry?.let { if (it.first === generation) return it.second }
+            return synchronized(TemplateIO) {
+                entry?.takeIf { it.first === generation }?.second
+                    ?: load().also { entry = generation to it }
+            }
+        }
     }
 
     /** 读取内置模板，路径形如 "fgobot/templates/anchor_attack.tpl"。 */

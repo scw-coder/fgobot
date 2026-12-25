@@ -111,8 +111,8 @@ class OverlayService : Service() {
     private fun axisStore(): AxisStore = axisStoreIn(filesDir)
 
     private fun lineupCheck(): LineupCheck {
-        val servantsTsv = assets.open(SERVANTS_ASSET).bufferedReader().use { it.readText() }
-        val displayNamesTsv = assets.open(DISPLAY_NAMES_ASSET).bufferedReader().use { it.readText() }
+        val servantsTsv = openGameResource(SERVANTS_ASSET).bufferedReader().use { it.readText() }
+        val displayNamesTsv = openGameResource(DISPLAY_NAMES_ASSET).bufferedReader().use { it.readText() }
         val store = NameTemplateStore(File(filesDir, NAME_TEMPLATES_DIR))
         val ocr = OcrBootstrap()
         return LineupCheck(
@@ -571,8 +571,8 @@ class OverlayService : Service() {
     private fun startSession(config: SessionConfig) {
         if (running) return
         val (cap, injector, axis) = runPrereqs() ?: return
-        val servantsTsv = assets.open(SERVANTS_ASSET).bufferedReader().use { it.readText() }
-        val displayNamesTsv = assets.open(DISPLAY_NAMES_ASSET).bufferedReader().use { it.readText() }
+        val servantsTsv = openGameResource(SERVANTS_ASSET).bufferedReader().use { it.readText() }
+        val displayNamesTsv = openGameResource(DISPLAY_NAMES_ASSET).bufferedReader().use { it.readText() }
         val servants = parseServantIndex(servantsTsv)
         val target = when (val ref = axis.servants.firstOrNull { it.support }) {
             null -> null

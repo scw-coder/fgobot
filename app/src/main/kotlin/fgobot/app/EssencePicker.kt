@@ -23,7 +23,7 @@ import kotlin.concurrent.thread
 /** 编辑器的礼装要求。截图只在选择期间解码，保存的轴不依赖文件路径或读取权限。 */
 internal class EssencePicker(private val activity: Activity) {
     private val presets by lazy {
-        activity.assets.open("support-essences.tsv").bufferedReader().useLines(::parseEssenceCatalog)
+        activity.openGameResource("support-essences.tsv").bufferedReader().useLines(::parseEssenceCatalog)
     }
 
     private val byTemplate by lazy { presets.associateBy { it.template } }

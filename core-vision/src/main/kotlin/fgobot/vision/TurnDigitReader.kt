@@ -7,7 +7,7 @@ object TurnDigitReader {
     /** 已有模板的数字。补新数字时在这里登记。 */
     private val DIGITS = listOf(1, 2, 3, 4)
 
-    private val templates: Map<Int, Frame> by lazy {
+    private val templates: Map<Int, Frame> by TemplateIO.cached {
         DIGITS.associateWith { TemplateIO.loadResource("fgobot/templates/digit_$it.tpl") }
     }
 

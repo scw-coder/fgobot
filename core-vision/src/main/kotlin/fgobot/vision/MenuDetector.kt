@@ -68,7 +68,7 @@ object MenuTaps {
 
     const val APPLE_ROW_MIN_VALUE = 0.47f
 
-    private val appleTemplates: Map<Apple, Frame> by lazy {
+    private val appleTemplates: Map<Apple, Frame> by TemplateIO.cached {
         Apple.entries.associateWith { TemplateIO.loadResource("fgobot/templates/apple_${it.name.lowercase()}.tpl") }
     }
 

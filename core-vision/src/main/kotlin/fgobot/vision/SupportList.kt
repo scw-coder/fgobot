@@ -29,8 +29,8 @@ object SupportList {
     /** 同一条目的峰压掉的半径（px）。 */
     private const val PEAK_SUPPRESS = 120
 
-    private val labelTemplate: Frame by lazy { TemplateIO.loadResource("fgobot/templates/support_label.tpl") }
-    private val grandLabelTemplate: Frame by lazy { TemplateIO.loadResource("fgobot/templates/support_label_grand.tpl") }
+    private val labelTemplate: Frame by TemplateIO.cached { TemplateIO.loadResource("fgobot/templates/support_label.tpl") }
+    private val grandLabelTemplate: Frame by TemplateIO.cached { TemplateIO.loadResource("fgobot/templates/support_label_grand.tpl") }
 
     /** 名字框完整落在视口内的条目，自上而下。 */
     fun entries(frame: Frame): List<SupportEntry> {

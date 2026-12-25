@@ -31,7 +31,7 @@ object ClassIconReader {
         minOf((p shr 16) and 0xFF, (p shr 8) and 0xFF, p and 0xFF).toFloat()
     }
 
-    private val library: Map<ServantClass, GradientTemplate> by lazy {
+    private val library: Map<ServantClass, GradientTemplate> by TemplateIO.cached {
         TEMPLATE_SEEDS.keys.associateWith { cls ->
             val image = TemplateIO.loadResource("fgobot/templates/class/${cls.name.lowercase()}.tpl")
             require(image.width == 2 * (HALF + TRIM) && image.height == 2 * (HALF + TRIM)) {

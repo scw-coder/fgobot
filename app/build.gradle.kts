@@ -28,8 +28,8 @@ android {
         applicationId = "fgobot.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "BUILD_ID", "\"$buildIdentifier\"")
@@ -86,6 +86,7 @@ dependencies {
     implementation(project(":core-input"))
     implementation(project(":core-script"))
     implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.mlkit.text.recognition.chinese)
     // RapidOCR 识别模型（assets/ocr/ch_PP-OCRv3_rec_infer.onnx）的推理运行时。
     implementation(libs.onnxruntime.android)

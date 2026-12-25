@@ -2,8 +2,6 @@ package fgobot.app
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,6 +20,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 class MainActivity : Activity() {
+    private val apkUpdater = ApkUpdater(this)
     private lateinit var hint: TextView
     private lateinit var accessibilityHint: TextView
     private lateinit var axisName: TextView
@@ -29,6 +28,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        apkUpdater.restoreState(savedInstanceState)
         val page = stack().apply { setPadding(px(20), px(16), px(20), px(18)) }
         status = caption("", 12).apply { setPadding(px(11), px(6), px(11), px(6)) }
         page.append(stack(true).apply {
@@ -80,9 +80,10 @@ class MainActivity : Activity() {
             addView(Button(context).apply {
                 styleAction(Color.TRANSPARENT, Ink.blue, 14, 48, 10)
                 text = getString(R.string.update_app)
-                setOnClickListener { confirmUpdate() }
+                setOnClickListener { apkUpdater.check() }
             })
         }, 10)
+        page.append(resourceUpdateRow())
         setContentView(ScrollView(this).apply {
             fitsSystemWindows = true
             addView(page)
@@ -90,19 +91,19 @@ class MainActivity : Activity() {
         requestNotificationPermissionIfNeeded()
     }
 
-    private fun confirmUpdate() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.update_title)
-            .setMessage(getString(R.string.update_message, BuildConfig.VERSION_NAME))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton(R.string.update_confirm) { _, _ ->
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LATEST_RELEASE)))
-                } catch (_: ActivityNotFoundException) {
-                    Toast.makeText(this, R.string.update_no_browser, Toast.LENGTH_LONG).show()
-                }
-            }
-            .show()
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        apkUpdater.saveState(outState)
+    }
+
+    override fun onPause() {
+        apkUpdater.onPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        apkUpdater.close()
+        super.onDestroy()
     }
 
     private fun axisCard() = stack().apply {
@@ -148,6 +149,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        apkUpdater.onResume()
         val store = axisStoreIn(filesDir)
         axisName.text = store.currentId()?.let { id ->
             runCatching { store.load(id).name }.getOrDefault("当前轴无法读取")
@@ -221,6 +223,10 @@ class MainActivity : Activity() {
     @Deprecated("startActivityForResult 已废弃，但 Activity 基类下这是最直接的写法")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ApkUpdater.PERMISSION_REQUEST) {
+            apkUpdater.onPermissionResult()
+            return
+        }
         if (requestCode != REQ_CAPTURE) return
         if (resultCode != RESULT_OK || data == null) {
             Toast.makeText(this, "截屏授权被拒绝", Toast.LENGTH_SHORT).show()
@@ -232,7 +238,6 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        const val LATEST_RELEASE = "https://github.com/scw-coder/fgobot/releases/latest"
         const val REQUEST_NOTIFICATIONS = 1001
         const val REQ_CAPTURE = 1002
     }

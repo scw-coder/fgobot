@@ -62,8 +62,5 @@
     <string name="axis_min_title">助战最低%1$s</string>
     <string name="axis_support_grand">冠位</string>
     <string name="update_app">更新应用</string>
-    <string name="update_title">确认更新应用？</string>
-    <string name="update_message">当前版本为 v%1$s。确认后将打开 GitHub 最新发布页。如有新版，请下载 fgobot.apk 并按系统提示安装。</string>
-    <string name="update_confirm">确认更新</string>
     <string name="update_no_browser">无法打开发布页，请检查是否安装了浏览器。</string>
 </resources>

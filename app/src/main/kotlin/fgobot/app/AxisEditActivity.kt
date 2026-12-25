@@ -60,7 +60,7 @@ class AxisEditActivity : Activity() {
     private var nameEdit: EditText? = null
 
     private val servants by lazy {
-        parseServantIndex(assets.open("servants.tsv").bufferedReader().use { it.readText() })
+        parseServantIndex(openGameResource("servants.tsv").bufferedReader().use { it.readText() })
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
