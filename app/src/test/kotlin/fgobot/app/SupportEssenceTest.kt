@@ -18,7 +18,7 @@ class SupportEssenceTest {
 
     @Test
     fun `内置礼装可搜索模板有效且不与其他内置礼装混淆`() {
-        assertEquals(72, catalog.map { it.id }.distinct().size)
+        assertEquals(catalog.size, catalog.map { it.id }.distinct().size)
         assertEquals(48, catalog.single { it.matches("黑杯") }.id)
         assertTrue(catalog.first { it.id == 34 }.matches("宝石翁"))
         assertTrue(catalog.first { it.id == 988 }.matches("qp"))
@@ -26,6 +26,20 @@ class SupportEssenceTest {
             assertTrue(item.name, SupportEssenceReader.isValid(item.template))
             assertEquals(item.name, listOf(item.id), candidates(item.template))
         }
+    }
+
+    @Test
+    fun `羁绊和牵绊都能搜到助战生效的点数加成礼装`() {
+        fun ids(query: String) = catalog.filter { it.matches(query) }.map { it.id }.toSet()
+        val bond = ids("羁绊")
+        assertEquals(bond, ids("牵绊"))
+        val expected = setOf(
+            330, 910, 1080, 1121, 1149, 1410, 1565, 1605, 1726, 1949,
+            2020, 2052, 2124, 2142, 2209, 2233, 2437, 2509,
+        ) + (99..108) + (1514..1516) + (1973..1979) + (2438..2440) + (2512..2532)
+        assertTrue("缺少羁绊加成礼装 ${expected - bond}", bond.containsAll(expected))
+        // 仅作为牵绊奖励获得的礼装，以及注明助战无效的活动礼装。
+        assertTrue(bond.intersect(setOf(197, 2116, 1147, 1397, 1841)).isEmpty())
     }
 
     @Test

@@ -1,5 +1,6 @@
 """从 Atlas Academy 国服 EquipFaces 生成离线匹配特征，缓存放在 build/ce-probe。
 运行 python tools/update-support-essences.py，需要 Pillow 和 numpy。
+更新国服技能数据时先删除缓存的 nice-cn.json。
 """
 import base64
 import json
@@ -21,12 +22,23 @@ IDS = [
     1922, 2232, 2239, 2264, 2403, 2404, 2442, 2472, 2494, 2510,
 ]
 ALIASES = {
-    48: "黑杯", 34: "宝石翁", 910: "午茶 羁绊", 988: "小达芬奇 贝拉丽莎 QP",
-    330: "午餐 羁绊", 80: "大达芬奇 QP", 1080: "芙尔摩斯 羁绊 QP", 1121: "晚餐 羁绊",
-    197: "海叔 雪城", 2116: "希耶尔 CIEL 牵绊", 67: "2030", 241: "牛魔王",
+    48: "黑杯", 34: "宝石翁", 910: "午茶", 988: "小达芬奇 贝拉丽莎 QP",
+    330: "午餐", 80: "大达芬奇 QP", 1080: "芙尔摩斯 QP", 1121: "晚餐",
+    197: "海叔 雪城", 2116: "希耶尔 CIEL", 67: "2030", 241: "牛魔王",
     261: "相扑", 309: "美游", 400: "魔性菩萨", 390: "醉贞", 1458: "白宝石翁",
-    1691: "泥雨", 28: "虚数", 1474: "海洋飞行者", 1949: "NFF 羁绊",
+    1691: "泥雨", 28: "虚数", 1474: "海洋飞行者", 1949: "NFF",
 }
+
+
+def grants_support_bond(ce):
+    # 固定点数和百分比加成都算，排除技能注明「作为助战时无效」的效果。
+    return any(
+        value.get("ApplySupportSvt") != 0
+        and (value.get("AddCount", 0) > 0 or value.get("RateCount", 0) > 0)
+        for skill in ce["skills"]
+        for func in skill["functions"] if func["funcType"] == "servantFriendshipUp"
+        for value in func["svals"]
+    )
 
 
 def cached(name, url):
@@ -50,13 +62,17 @@ def descriptor(path):
 
 if __name__ == "__main__":
     CACHE.mkdir(exist_ok=True, parents=True)
-    index = cached("basic.json", "https://api.atlasacademy.io/export/CN/basic_equip.json")
+    index = cached("nice-cn.json", "https://api.atlasacademy.io/export/CN/nice_equip.json")
     records = {c["collectionNo"]: c for c in json.loads(index.read_bytes())}
+    bond_ids = {n for n, ce in records.items() if grants_support_bond(ce)}
     lines = []
-    for number in IDS:
+    for number in IDS + sorted(bond_ids.difference(IDS)):
         ce = records[number]
-        url = ce["face"].replace("/Faces/", "/EquipFaces/")
+        url = ce["extraAssets"]["equipFace"]["equip"][str(ce["id"])]
         assert url.startswith("https://static.atlasacademy.io/CN/EquipFaces/")
         feature = descriptor(cached(f"{number}.png", url))
-        lines.append(f"{number}\t{ce['name']}\t{ALIASES.get(number, '')}\t{feature}\n")
+        aliases = ALIASES.get(number, "")
+        if number in bond_ids:
+            aliases = f"{aliases} 羁绊 牵绊".strip()
+        lines.append(f"{number}\t{ce['name']}\t{aliases}\t{feature}\n")
     OUT.write_text("".join(lines), encoding="utf-8", newline="\n")
