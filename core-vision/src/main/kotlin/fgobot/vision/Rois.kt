@@ -12,7 +12,9 @@ object Rois {
     val ANCHOR_ATTACK = Roi(0.844f, 0.767f, 0.052f, 0.115f)
 
     /** 「◀返回」胶囊按钮整体。 */
-    val ANCHOR_BACK = Roi(0.874f, 0.866f, 0.073f, 0.075f)
+    val ANCHOR_BACK get() = with(BattleConfig.current.position) {
+        Roi(0.874f + backDx, 0.866f + backDy, 0.073f, 0.075f)
+    }
 
     val ANCHOR_TARGET_TITLE = Roi(0.400f, 0.230f, 0.200f, 0.060f)
 
@@ -36,7 +38,9 @@ object Rois {
     val ANCHOR_CONTINUE_PROMPT = Roi(0.5505f, 0.7685f, 0.1591f, 0.0833f)
 
     val SEARCH_ATTACK = Roi(0.841f, 0.763f, 0.058f, 0.123f)
-    val SEARCH_BACK = Roi(0.871f, 0.862f, 0.079f, 0.083f)
+    val SEARCH_BACK get() = with(BattleConfig.current.position) {
+        Roi(0.871f + backDx, 0.862f + backDy, 0.079f, 0.083f)
+    }
     val SEARCH_TARGET_TITLE = Roi(0.397f, 0.226f, 0.206f, 0.068f)
     val SEARCH_BATTLE_RESULT = Roi(0.401f, 0.024f, 0.189f, 0.091f)
 
@@ -69,7 +73,7 @@ object Rois {
         4 -> 0.6623f   // 1573.5 px
         5 -> 0.8262f   // 1963   px
         else -> throw IllegalArgumentException("命令卡 slot 必须在 1..5，实际 $slot")
-    }
+    } + BattleConfig.current.position.cardDx
 
     /** 命令卡整体（含角色立绘、暴击星文字、血条）的纵向范围。 */
     const val CARD_TOP_Y = 0.53f
@@ -80,7 +84,7 @@ object Rois {
     /** 第 slot 张命令卡的整卡 ROI，slot 从 1 起。越界由 [commandCardCx] 拒绝。 */
     fun commandCard(slot: Int): Roi {
         val cx = commandCardCx(slot)
-        return Roi(cx - CARD_W / 2, CARD_TOP_Y, CARD_W, CARD_H)
+        return Roi(cx - CARD_W / 2, CARD_TOP_Y + BattleConfig.current.position.cardDy, CARD_W, CARD_H)
     }
 
     /**
@@ -92,37 +96,37 @@ object Rois {
      */
     fun cardTypeProbe(slot: Int): Roi {
         val cx = commandCardCx(slot)
-        return Roi(cx - 0.045f, 0.66f, 0.09f, 0.12f)
+        return Roi(cx - 0.045f, 0.66f + BattleConfig.current.position.cardDy, 0.09f, 0.12f)
     }
 
     fun cardPortrait(slot: Int): Roi {
         val cx = commandCardCx(slot)
-        return Roi(cx - 0.045f, 0.60f, 0.09f, 0.10f)
+        return Roi(cx - 0.045f, 0.60f + BattleConfig.current.position.cardDy, 0.09f, 0.10f)
     }
 
-    fun ownerTemplate(slot: Int): Roi = Roi(commandCardCx(slot) - 0.0200f, 0.5850f, 0.0600f, 0.0700f)
+    fun ownerTemplate(slot: Int): Roi = Roi(commandCardCx(slot) - 0.0200f, 0.5850f + BattleConfig.current.position.cardDy, 0.0600f, 0.0700f)
 
     fun nobleCardCx(slot: Int): Float = when (slot) {
         1 -> 0.3556f   //  845 px
         2 -> 0.5013f   // 1191 px
         3 -> 0.6473f   // 1538 px
         else -> throw IllegalArgumentException("宝具卡 slot 必须在 1..3，实际 $slot")
-    }
+    } + BattleConfig.current.position.nobleDx
 
     /** 宝具卡整体（含从者半身像与宝具名文字）的视觉范围，slot 即其归属从者号。越界由 [nobleCardCx] 拒绝。 */
     fun nobleCard(slot: Int): Roi {
         val cx = nobleCardCx(slot)
-        return Roi(cx - 0.06f, 0.12f, 0.12f, 0.32f)
+        return Roi(cx - 0.06f, 0.12f + BattleConfig.current.position.nobleDy, 0.12f, 0.32f)
     }
 
     fun nobleCardProbe(slot: Int): Roi {
         val cx = nobleCardCx(slot)
-        return Roi(cx - 0.05f, 0.32f, 0.10f, 0.05f)
+        return Roi(cx - 0.05f, 0.32f + BattleConfig.current.position.nobleDy, 0.10f, 0.05f)
     }
 
     fun nobleCardTypeProbe(slot: Int): Roi {
         val cx = nobleCardCx(slot)
-        return Roi(cx - 0.05f, 0.34f, 0.10f, 0.10f)
+        return Roi(cx - 0.05f, 0.34f + BattleConfig.current.position.nobleDy, 0.10f, 0.10f)
     }
 
     const val SKILL_FIRST_CX = 0.0779f
@@ -241,7 +245,7 @@ object Rois {
         return Roi(cx - PORTRAIT_W / 2, PORTRAIT_CY - PORTRAIT_H / 2, PORTRAIT_W, PORTRAIT_H)
     }
 
-    val DETAIL_CLOSE = Roi(0.7727f, 0.0680f, 0.0200f, 0.0400f)
+    val DETAIL_CLOSE = Roi(0.100f, 0.340f, 0.020f, 0.040f)
 
     val DETAIL_ART_REF = Roi(0.2757f, 0.2676f, 0.0699f, 0.1139f)
 
@@ -356,6 +360,10 @@ object Rois {
     )
 
     val EXP_TITLE_TEMPLATE = PixelRect(1205, 278, 268, 56)
+
+    /** 金色横幅的「牵绊」和黑色面板的「与从者的牵绊加深了」，避开立绘、等级和奖励。 */
+    val BOND_LEVEL_BANNER_TEMPLATE = PixelRect(995, 176, 320, 104)
+    val BOND_LEVEL_MESSAGE_TEMPLATE = PixelRect(1278, 488, 412, 56)
 
     val BOND_CE_TYPE_TEMPLATE = PixelRect(1120, 900, 136, 38)
     val BOND_CE_HINT_TEMPLATE = PixelRect(1044, 1002, 288, 46)

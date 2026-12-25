@@ -1,5 +1,6 @@
 package fgobot.script
 
+import fgobot.vision.BattleConfig
 import fgobot.vision.Scene
 
 /**
@@ -40,28 +41,30 @@ sealed interface Expect {
 
 data class Expectation(val expect: Expect, val timeoutMs: Long)
 
-const val SETTLE_MIN_MS = 300L
+val SETTLE_MIN_MS get() = BattleConfig.current.timing.settleMs
 
-const val MIN_STABLE_FRAMES = 3
+val MIN_STABLE_FRAMES get() = BattleConfig.current.vision.stableFrames
+
+private val actionTimeoutMs get() = BattleConfig.current.timing.actionTimeoutMs
 
 fun expectationOf(step: QueueStep): Expectation = when (step) {
     is QueueStep.TapSkill ->
-        if (step.hasTarget) Expectation(Expect.EnterScene(Scene.TARGET_SELECT), 8000L)
-        else Expectation(Expect.LeaveScene(Scene.SKILL_PHASE), 8000L)
+        if (step.hasTarget) Expectation(Expect.EnterScene(Scene.TARGET_SELECT), actionTimeoutMs)
+        else Expectation(Expect.LeaveScene(Scene.SKILL_PHASE), actionTimeoutMs)
 
     is QueueStep.TapMasterSkill -> when {
         // 子项目 C：这一下打开的是换人面板，场景会从 SKILL_PHASE 变成 ORDER_CHANGE
-        step.opensOrderChange -> Expectation(Expect.EnterScene(Scene.ORDER_CHANGE), 8000L)
-        step.hasTarget -> Expectation(Expect.EnterScene(Scene.TARGET_SELECT), 8000L)
-        else -> Expectation(Expect.LeaveScene(Scene.SKILL_PHASE), 8000L)
+        step.opensOrderChange -> Expectation(Expect.EnterScene(Scene.ORDER_CHANGE), actionTimeoutMs)
+        step.hasTarget -> Expectation(Expect.EnterScene(Scene.TARGET_SELECT), actionTimeoutMs)
+        else -> Expectation(Expect.LeaveScene(Scene.SKILL_PHASE), actionTimeoutMs)
     }
 
     is QueueStep.TapMasterExpand -> Expectation(Expect.Probed(Probe.MasterMenuExpanded), 5000L)
     is QueueStep.TapTarget ->
-        if (step.followedBySpeedUp) Expectation(Expect.LeaveScene(Scene.TARGET_SELECT), 8000L)
-        else Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), 8000L)
+        if (step.followedBySpeedUp) Expectation(Expect.LeaveScene(Scene.TARGET_SELECT), actionTimeoutMs)
+        else Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), actionTimeoutMs)
     is QueueStep.TapAttack ->
-        Expectation(Expect.EnterSceneStable(Scene.CARD_SELECT, MIN_STABLE_FRAMES), 8000L)
+        Expectation(Expect.EnterSceneStable(Scene.CARD_SELECT, MIN_STABLE_FRAMES), actionTimeoutMs)
 
     // 前两张没有独立期待：点中一张卡的唯一视觉反馈是它飞出去并打上「行动一」
     // 徽标，而 spec §5.4 已论证不做这个判定（每帧重读卡回到 117ms，且徽标那
@@ -69,7 +72,7 @@ fun expectationOf(step: QueueStep): Expectation = when (step) {
     // 上暴露——能发现，只是报不出是哪一张。**这是已知代价，不是缺陷。**
     is QueueStep.TapCard ->
         if (step.ordinal < 3) Expectation(Expect.None, 0L)
-        else Expectation(Expect.LeaveScene(Scene.CARD_SELECT), 10000L)
+        else Expectation(Expect.LeaveScene(Scene.CARD_SELECT), BattleConfig.current.timing.cardExitTimeoutMs)
 
     // 子项目 C。换下卡看该卡上方的「选取」标记；换上卡看「进行更替」亮没亮——
     // 按钮变亮蕴含两张都选中，也是下一步点击的前置条件（C spec 决定 2）。
@@ -82,25 +85,25 @@ fun expectationOf(step: QueueStep): Expectation = when (step) {
 
     is QueueStep.TurnBoundary -> Expectation(Expect.EnterScene(Scene.SKILL_PHASE), 120_000L)
 
-    // ---- 子项目 E（E spec E2、E4）。超时一律 8000，与上面绝大多数条目同值，同样不要为了跑得快调小 ----
+    // ---- 子项目 E（E spec E2、E4）。超时默认 8000，与上面绝大多数条目同值，同样不要为了跑得快调小 ----
 
     is QueueStep.TapPortrait ->
-        Expectation(Expect.EnterSceneStable(Scene.SERVANT_DETAIL, MIN_STABLE_FRAMES), 8000L)
+        Expectation(Expect.EnterSceneStable(Scene.SERVANT_DETAIL, MIN_STABLE_FRAMES), actionTimeoutMs)
 
     // 不点击、在 Engine.decide 里单独摘出，期待本身用不上；8000 只给主循环的卡死守卫
     // （isStuckBeforeTap：READY 下场景迟迟不对）当上限。
-    is QueueStep.CaptureReference -> Expectation(Expect.None, 8000L)
+    is QueueStep.CaptureReference -> Expectation(Expect.None, actionTimeoutMs)
 
     is QueueStep.TapCloseDetail ->
-        Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), 8000L)
+        Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), actionTimeoutMs)
 
     // 同 CaptureReference：不点击、单独摘出，8000 只给卡死守卫用。
-    is QueueStep.PeekCheck -> Expectation(Expect.None, 8000L)
+    is QueueStep.PeekCheck -> Expectation(Expect.None, actionTimeoutMs)
 
     // 点「返回」之后回技能界面且画面静下来，才接着放技能（或在先看牌落空时停机）。
     is QueueStep.TapBack ->
-        Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), 8000L)
+        Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), actionTimeoutMs)
 
     is QueueStep.TapSpeedUp ->
-        Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), 8000L)
+        Expectation(Expect.EnterSceneStable(Scene.SKILL_PHASE, MIN_STABLE_FRAMES), actionTimeoutMs)
 }

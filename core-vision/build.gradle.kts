@@ -2,6 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 java {
@@ -16,6 +17,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     // 只给单测用：拿真模型跑 TextRecognizer 与 Python 版逐字对拍；主代码只认 RecModel 接口，不依赖它。
     testImplementation(libs.onnxruntime)

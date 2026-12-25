@@ -422,7 +422,7 @@ class BattleLoopIntegrationTest {
     }
 
     /**
-     * 带归属规则的轴：开局点 1 号头像 → 在状态窗上截参考图 → 点 × → 攻击 → 读卡**拿参考图填归属** →
+     * 带归属规则的轴：开局点 1 号头像 → 在状态窗上截参考图 → 点窗外关窗 → 攻击 → 读卡**拿参考图填归属** →
      * 按归属选卡。哪一段没接上都会停机：截参考图的 lambda 还是默认的 `{ false }`，停在「截到 1 号从者的
      * 参考图」；截到了却没存进主循环、或读卡时没把它交给 `assignOwners`，停在选卡（五张卡全是没做归属识别）。
      *
@@ -447,16 +447,16 @@ class BattleLoopIntegrationTest {
 
         val (taps, halts) = runUntil(
             frame, axis, unresolvableLineup(),
-            // 头像 → 状态窗；× → 技能界面；攻击 → 选卡
+            // 头像 → 状态窗；点窗外 → 技能界面；攻击 → 选卡
             scenes = listOf(Scene.SKILL_PHASE, Scene.SERVANT_DETAIL, Scene.SKILL_PHASE, Scene.CARD_SELECT),
             wanted = 4,
             cards = hand,
         )
 
         assertEquals("不该停机，实际 $halts", emptyList<String>(), halts)
-        assertEquals("头像、×、攻击、选卡四下，实际 $taps", 4, taps.size)
+        assertEquals("头像、关窗、攻击、选卡四下，实际 $taps", 4, taps.size)
         assertTappedAt("第一下（1 号头像）", centerOf(Rois.servantPortrait(1)), taps[0])
-        assertTappedAt("第二下（状态窗 ×）", centerOf(Rois.DETAIL_CLOSE), taps[1])
+        assertTappedAt("第二下（状态窗左侧空白）", centerOf(Rois.DETAIL_CLOSE), taps[1])
         assertTappedAt("第三下（攻击）", centerOf(Rois.ANCHOR_ATTACK), taps[2])
         assertTappedAt("第四下（1 号的卡 = 第 3 张）", centerOf(Rois.commandCard(3)), taps[3])
     }

@@ -142,11 +142,16 @@ class TapPlannerTest {
     // ---- 子项目 E：取参考图与先看牌 ------------------------------------------
 
     @Test
-    fun `头像、状态窗关闭与返回点在对应 ROI 中心`() {
+    fun `头像与返回点在对应 ROI 中心`() {
         assertEquals(center(Rois.servantPortrait(1)), TapPlanner.plan(QueueStep.TapPortrait(1), null, emptySet()))
         assertEquals(center(Rois.servantPortrait(3)), TapPlanner.plan(QueueStep.TapPortrait(3), null, emptySet()))
-        assertEquals(center(Rois.DETAIL_CLOSE), TapPlanner.plan(QueueStep.TapCloseDetail(), null, emptySet()))
         assertEquals(center(Rois.ANCHOR_BACK), TapPlanner.plan(QueueStep.TapBack(), null, emptySet()))
+    }
+
+    @Test
+    fun `关闭从者状态窗点左侧空白，避开顶部通知和下方头像`() {
+        val p = TapPlanner.plan(QueueStep.TapCloseDetail(), null, emptySet())!!
+        assertTrue("关窗落点 $p", p.nx * 2376 in 220f..400f && p.ny * 1080 in 320f..450f)
     }
 
     /** 这两步在 `Engine.decide` 里单独摘出、不经 `tryTap`；走到这里返回 null，`tryTap` 会直接炸而不是静默跳过。 */

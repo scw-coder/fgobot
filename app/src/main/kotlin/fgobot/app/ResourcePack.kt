@@ -1,5 +1,6 @@
 package fgobot.app
 
+import fgobot.vision.BattleConfig
 import fgobot.vision.SupportEssenceReader
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -70,19 +71,21 @@ internal class ResourceStore(
         require(hash.joinToString("") { "%02x".format(it) } == index.digest) { "资源内容校验失败" }
 
         // Entries stay in memory. No path from the ZIP is ever written to disk.
-        val allowed = tables + templates
+        val allowed = tables + templates + BattleConfig.PATH
         val files = mutableMapOf<String, ByteArray>()
         var remaining = MAX_CONTENT_BYTES
         ZipInputStream(bytes.inputStream()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 require(entry.name in allowed && entry.name !in files)
-                val content = zip.readLimited(remaining)
+                val limit = if (entry.name == BattleConfig.PATH) minOf(remaining, BattleConfig.MAX_BYTES) else remaining
+                val content = zip.readLimited(limit)
                 remaining -= content.size
                 files[entry.name] = content
             }
         }
         require(files.keys == allowed)
+        BattleConfig.parse(files.getValue(BattleConfig.PATH))
         for (name in templates) {
             val data = files.getValue(name)
             // Same FGBT magic and geometry as the template compiled for this recognizer.

@@ -14,6 +14,10 @@ class MenuDetector(private val threshold: Float = SceneDetector.MATCH_THRESHOLD)
         if (hit(frame, MenuAnchor.FRIEND_REQUEST)) return MenuScene.FRIEND_REQUEST
         if (hit(frame, MenuAnchor.EVENT_REWARD_HINT)) return MenuScene.EVENT_REWARD
         if (hit(frame, MenuAnchor.DROPS_TITLE)) return MenuScene.DROPS
+        // 牵绊升级弹窗上方仍可见「战斗结果」。先识别独立弹层，避免沿用底页的补点计时。
+        if (hit(frame, MenuAnchor.BOND_LEVEL_MESSAGE) && hit(frame, MenuAnchor.BOND_LEVEL_BANNER)) {
+            return MenuScene.BOND_LEVEL_UP
+        }
         if (hit(frame, MenuAnchor.EXP_TITLE)) return MenuScene.EXP_GAIN
         if (hit(frame, MenuAnchor.BATTLE_RESULT) || hit(frame, MenuAnchor.BOND_TITLE)) return MenuScene.RESULT
         if (hit(frame, MenuAnchor.AP_RECOVER_TITLE)) return MenuScene.AP_RECOVER
@@ -45,6 +49,8 @@ internal enum class MenuAnchor(resource: String, val search: Roi) {
     BOND_CE_HINT("anchor_bond_ce_hint.tpl", Rois.menuSearch(Rois.BOND_CE_HINT_TEMPLATE)),
     BOND_CE_DETAIL_TYPE("anchor_bond_ce_detail_type.tpl", Rois.menuSearch(Rois.BOND_CE_DETAIL_TYPE_TEMPLATE)),
     BOND_CE_CLOSE("anchor_bond_ce_close.tpl", Rois.menuSearch(Rois.BOND_CE_CLOSE_TEMPLATE)),
+    BOND_LEVEL_MESSAGE("anchor_bond_level_message.tpl", Rois.menuSearch(Rois.BOND_LEVEL_MESSAGE_TEMPLATE)),
+    BOND_LEVEL_BANNER("anchor_bond_level_banner.tpl", Rois.menuSearch(Rois.BOND_LEVEL_BANNER_TEMPLATE)),
     EXP_TITLE("anchor_exp_title.tpl", Rois.menuSearch(Rois.EXP_TITLE_TEMPLATE)),
     DROPS_TITLE("anchor_drops_title.tpl", Rois.menuSearch(Rois.DROPS_TITLE_TEMPLATE)),
     EVENT_REWARD_HINT("anchor_event_reward_hint.tpl", Rois.menuSearch(Rois.EVENT_REWARD_HINT_TEMPLATE)),

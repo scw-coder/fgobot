@@ -1,5 +1,19 @@
 package fgobot.app
 
+import fgobot.script.AxisAction
+import fgobot.script.CardResolver
+import fgobot.script.Cursor
+import fgobot.script.Decision
+import fgobot.script.Engine
+import fgobot.script.MIN_STABLE_FRAMES
+import fgobot.script.QueueStep
+import fgobot.script.expectationOf
+import fgobot.vision.BattleConfig
+import fgobot.vision.CardSnapshot
+import fgobot.vision.CardTypeReader
+import fgobot.vision.Rois
+import fgobot.vision.Scene
+import fgobot.vision.TemplateIO
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -20,7 +34,9 @@ class ResourcePackTest {
     private val tpl = "fgobot/templates/digit_1.tpl"
     private val resources = File("../core-vision/src/main/resources")
     private val assets = File("src/main/assets")
+    private val config = File(resources, BattleConfig.PATH).readText()
     private val files = mapOf(
+        BattleConfig.PATH to config.toByteArray(),
         tpl to File(resources, tpl).readBytes(),
         "servants.tsv" to "1\t玛修\tA\tB\tC\t盾娘\t初始\tSHIELDER\t3\n".toByteArray(),
         "display-names.tsv" to "玛修同学\t玛修\n".toByteArray(),
@@ -90,6 +106,13 @@ class ResourcePackTest {
         val store = store()
         val cases = listOf(
             files - tpl,
+            files - BattleConfig.PATH,
+            files + (BattleConfig.PATH to ByteArray(BattleConfig.MAX_BYTES + 1)),
+            files + (BattleConfig.PATH to config.replace(""""schema": 1""", """"schema": 2""").toByteArray()),
+            files + (BattleConfig.PATH to config.replace("pressMs", "unknownKey").toByteArray()),
+            files + (BattleConfig.PATH to config.replace(""""cardDx": 0.0""", """"cardDx": 0.5""").toByteArray()),
+            files + (BattleConfig.PATH to config.replace(""""cardPlanWindowMs": 650""", """"cardPlanWindowMs": 100""").toByteArray()),
+            files + (BattleConfig.PATH to config.replace(""""stableFrames": 3""", """"stableFrames": 0""").toByteArray()),
             files + ("../file" to byteArrayOf()),
             files + ("classes.dex" to byteArrayOf()),
             files + ("display-names.tsv" to "不明\t不存在".toByteArray()),
@@ -103,6 +126,46 @@ class ResourcePackTest {
         assertNull(store.restore())
     }
 
+    @Test fun signedSettingsAreReloadedAndResetWithTemplates() {
+        val original = BattleConfig.current
+        val x = Rois.commandCardCx(1)
+        val changed = config.replace("\"cardDx\": 0.0", "\"cardDx\": 0.01")
+            .replace("\"stableFrames\": 3", "\"stableFrames\": 4")
+            .replace("\"cardConfidence\": 0.70", "\"cardConfidence\": 0.8")
+            .replace("\"busterHue\": 16", "\"busterHue\": 12")
+            .replace("\"cardIntervalMs\": 300", "\"cardIntervalMs\": 450")
+            .replace("\"cardPlanWindowMs\": 650", "\"cardPlanWindowMs\": 0")
+            .replace("\"actionTimeoutMs\": 8000", "\"actionTimeoutMs\": 9000")
+        val store = store()
+        val data = zip(files + (BattleConfig.PATH to changed.toByteArray()))
+        store.stage(store.verifyIndex(signed(data)), data).use { it.commit(0) }
+        val snapshot = store.restore()!!
+        val bundled = { path: String -> File(resources, path).inputStream() }
+        try {
+            CardTypeReader.classifyHue(16f)
+            TemplateIO.setResourceOpener { snapshot.open(it) ?: bundled(it) }
+            assertEquals(4, MIN_STABLE_FRAMES)
+            assertEquals(0.8f, CardResolver.MIN_CONFIDENCE, 0.001f)
+            assertEquals(x + 0.01f, Rois.commandCardCx(1), 0.0001f)
+            assertEquals(1f, CardTypeReader.classifyHue(12f).second, 0f)
+            assertEquals(9000L, expectationOf(QueueStep.TapAttack()).timeoutMs)
+            val ready = Cursor(listOf(
+                QueueStep.TapCard(AxisAction.PickNoble(3), 1),
+                QueueStep.TapCard(AxisAction.Pick(slot = 1), 2),
+                QueueStep.TapCard(AxisAction.Pick(slot = 2), 3),
+            ), snapshot = CardSnapshot(emptyList(), emptyList()))
+            val first = (Engine.decide(Scene.CARD_SELECT, 3, ready, 999, 100) as Decision.Tap).next
+            assertTrue(Engine.decide(Scene.CARD_SELECT, 0, first, 449, 100) is Decision.Wait)
+            assertTrue(Engine.decide(Scene.CARD_SELECT, 0, first, 450, 100) is Decision.Tap)
+            assertTrue(Engine.decide(Scene.ANIMATING, 0, first, 450, 100) is Decision.Wait)
+        } finally {
+            TemplateIO.setResourceOpener { path -> checkNotNull(javaClass.classLoader?.getResourceAsStream(path)) }
+        }
+        assertEquals(original, BattleConfig.current)
+        assertEquals(x, Rois.commandCardCx(1), 0f)
+        assertEquals(1f, CardTypeReader.classifyHue(16f).second, 0f)
+    }
+
     @Test fun `验证发布工具产物`() {
         val path = System.getenv("FGOBOT_RESOURCE_PACK") ?: return
         val pack = File(path)
@@ -114,6 +177,7 @@ class ResourcePackTest {
         store.stage(index, File(pack, "resources.zip").readBytes()).use { it.commit(0) }
         val restored = store.restore()!!
         assertEquals(index.revision, restored.revision)
+        assertNotNull(restored.open(BattleConfig.PATH))
         for (name in names) assertArrayEquals(File(resources, name).readBytes(), restored.open(name)!!.readBytes())
         for (name in listOf("servants.tsv", "support-essences.tsv")) {
             assertEquals(File(assets, name).readLines(), restored.open(name)!!.bufferedReader().readLines())

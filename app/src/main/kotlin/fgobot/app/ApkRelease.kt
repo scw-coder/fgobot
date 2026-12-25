@@ -10,12 +10,13 @@ import java.net.URL
 import java.security.MessageDigest
 
 internal const val RELEASE_PAGE = "https://github.com/scw-coder/fgobot/releases/latest"
-private const val RELEASE_API = "https://api.github.com/repos/scw-coder/fgobot/releases/latest"
+internal const val UPDATE_MANIFEST = "$RELEASE_PAGE/download/update.json"
 private const val DOWNLOAD_ROOT = "https://github.com/scw-coder/fgobot/releases/download/"
 private const val MAX_APK_SIZE = 256L * 1024 * 1024
 
 internal data class ApkRelease(
     val version: String,
+    val versionCode: Int,
     val notes: String,
     val size: Long,
     val digest: String,
@@ -28,35 +29,31 @@ private fun versionParts(version: String): List<Int> {
     return version.split('.').map { it.toInt() }
 }
 
-internal fun parseApkRelease(text: String, current: String): ApkRelease? {
+internal fun parseApkRelease(text: String, current: String, currentCode: Int): ApkRelease? {
     val release = Json.parseToJsonElement(text).jsonObject
-    require(!release.getValue("draft").jsonPrimitive.boolean && !release.getValue("prerelease").jsonPrimitive.boolean)
-    val tag = release.getValue("tag_name").jsonPrimitive.content
-    require(tag.startsWith("v"))
-    val version = tag.drop(1)
+    fun field(name: String, string: Boolean) = release.getValue(name).jsonPrimitive.also {
+        require(it.isString == string)
+    }
+    val version = field("version", true).content
+    val code = field("versionCode", false).int
+    val size = field("size", false).long
+    val hash = field("sha256", true).content
+    val notes = field("notes", true).content.trim().removePrefix("## v$version").trim().take(1800)
+    require(code > 0 && size in 1..MAX_APK_SIZE && hash.matches(Regex("[a-f0-9]{64}")))
     val comparison = versionParts(version).zip(versionParts(current))
         .firstOrNull { (next, installed) -> next != installed } ?: return null
     if (comparison.first < comparison.second) return null
-
-    val asset = release.getValue("assets").jsonArray.map { it.jsonObject }
-        .single { it["name"]?.jsonPrimitive?.content == "fgobot.apk" }
-    require(asset["state"]?.jsonPrimitive?.content == "uploaded")
-    val hash = asset.getValue("digest").jsonPrimitive.content
-    require(hash.matches(Regex("sha256:[a-f0-9]{64}")))
-    val size = asset.getValue("size").jsonPrimitive.long
-    require(size in 1..MAX_APK_SIZE)
-    val notes = release["body"]?.jsonPrimitive?.contentOrNull.orEmpty().trim()
-        .removePrefix("## $tag").trim().take(1800)
-    val result = ApkRelease(version, notes, size, hash.substringAfter(':'))
-    require(asset.getValue("browser_download_url").jsonPrimitive.content == result.url)
-    return result
+    require(code > currentCode)
+    return ApkRelease(version, code, notes, size, hash)
 }
 
 internal fun checkApkUrl(url: URL) {
     require(url.protocol == "https" && url.userInfo == null && url.port in setOf(-1, 443))
-    require(url.host in setOf("api.github.com", "github.com", "release-assets.githubusercontent.com",
+    require(url.host in setOf("github.com", "release-assets.githubusercontent.com",
         "objects.githubusercontent.com", "github-releases.githubusercontent.com"))
 }
+
+internal class UpdateHttpException(val status: Int) : IOException("HTTP $status")
 
 private fun <T> request(url: String, offset: Long = 0, total: Long = 0, read: (InputStream) -> T): T {
     var target = URL(url)
@@ -79,7 +76,7 @@ private fun <T> request(url: String, offset: Long = 0, total: Long = 0, read: (I
                 }
                 301, 302, 303, 307, 308 -> target = URL(target, connection.getHeaderField("Location")
                     ?: throw IOException("Missing redirect"))
-                else -> throw IOException("HTTP $code")
+                else -> throw UpdateHttpException(code)
             }
         } finally {
             connection.disconnect()
@@ -93,8 +90,8 @@ internal fun checkRange(status: Int, range: String?, offset: Long, total: Long) 
     else require(status == 206 && range == "bytes $offset-${total - 1}/$total")
 }
 
-internal fun latestApk(current: String) = request(RELEASE_API) {
-    parseApkRelease(it.readLimited(512 * 1024).decodeToString(throwOnInvalidSequence = true), current)
+internal fun latestApk(current: String, currentCode: Int) = request(UPDATE_MANIFEST) {
+    parseApkRelease(it.readLimited(64 * 1024).decodeToString(throwOnInvalidSequence = true), current, currentCode)
 }
 
 private fun checkRunning() {
@@ -151,6 +148,7 @@ internal data class ApkIdentity(
     val signers: Set<String>,
 )
 
-internal fun canReplaceApk(installed: ApkIdentity, archive: ApkIdentity, expectedVersion: String) =
-    installed.packageName == archive.packageName && archive.versionName == expectedVersion &&
+internal fun canReplaceApk(installed: ApkIdentity, archive: ApkIdentity, release: ApkRelease) =
+    installed.packageName == archive.packageName && archive.versionName == release.version &&
+        archive.code == release.versionCode.toLong() &&
         archive.code > installed.code && installed.signers.isNotEmpty() && installed.signers == archive.signers

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "timing": {
+    "pressMs": 60,
+    "settleMs": 300,
+    "cardIntervalMs": 300,
+    "cardPlanWindowMs": 650,
+    "actionTimeoutMs": 8000,
+    "cardExitTimeoutMs": 10000,
+    "skillCooldownCheckMs": 4000
+  },
+  "vision": {
+    "stableFrames": 3,
+    "stableMaxDiff": 9.5,
+    "backThreshold": 0.70,
+    "cardConfidence": 0.70,
+    "busterHue": 16,
+    "artsHue": 214,
+    "quickHue": 86,
+    "hueTolerance": 80
+  },
+  "position": {
+    "backDx": 0.0,
+    "backDy": 0.0,
+    "cardDx": 0.0,
+    "cardDy": 0.0,
+    "nobleDx": 0.0,
+    "nobleDy": 0.0
+  }
+}

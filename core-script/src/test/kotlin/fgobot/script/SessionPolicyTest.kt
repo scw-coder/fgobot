@@ -10,6 +10,7 @@ import fgobot.script.SessionAction.Wait
 import fgobot.vision.Apple
 import fgobot.vision.MenuButton
 import fgobot.vision.MenuScene
+import fgobot.vision.MenuScene.BOND_LEVEL_UP
 import fgobot.vision.MenuScene.BOND_CE_REWARD
 import fgobot.vision.MenuScene.BOND_CE_DETAIL
 import fgobot.vision.MenuScene.APPLE_CONFIRM
@@ -231,7 +232,7 @@ class SessionPolicyTest {
     /** 裁定 R53：结算段之外判成 RESULT / EXP_GAIN（误判、或画面真的回到了结算页）只等不点，状态不变。 */
     @Test
     fun `结算段之外的结算页只等不点`() {
-        for (scene in listOf(RESULT, EXP_GAIN)) for (taps in 0..4) {
+        for (scene in listOf(RESULT, BOND_LEVEL_UP, EXP_GAIN)) for (taps in 0..4) {
             val s0 = SessionState(runsDone = 2, refills = 1, inResult = false, blankTaps = taps)
             assertEquals("$scene", Wait to s0, SessionPolicy.decide(scene, s0, threeRunsCopper))
             // 结算段里照旧翻页，且不计进 UNKNOWN 的轻点额度
@@ -252,7 +253,7 @@ class SessionPolicyTest {
         assertEquals(close to s, SessionPolicy.decide(BOND_CE_DETAIL, s, threeRunsCopper))
         assertEquals(Wait to outside, SessionPolicy.decide(BOND_CE_DETAIL, outside, threeRunsCopper))
         assertEquals(
-            MenuExpect(setOf(RESULT, EXP_GAIN, DROPS, EVENT_REWARD, FRIEND_REQUEST, BOND_CE_REWARD, CONTINUE_PROMPT, ENTRY_TOKEN_INSUFFICIENT), 8_000L),
+            MenuExpect(setOf(RESULT, BOND_LEVEL_UP, EXP_GAIN, DROPS, EVENT_REWARD, FRIEND_REQUEST, BOND_CE_REWARD, CONTINUE_PROMPT, ENTRY_TOKEN_INSUFFICIENT), 8_000L),
             SessionPolicy.expectAfter(close, BOND_CE_DETAIL),
         )
     }
@@ -307,7 +308,7 @@ class SessionPolicyTest {
             if (a is Tap) assertEquals("$scene $s $c", allowed[scene], a.button)
             // 裁定 R53：空白轻点只在结算段里——结算段之外 RESULT / EXP_GAIN 上也不点（空白点位在助战列表上是条目名牌）
             if (a == TapBlank) {
-                assertTrue("$scene $s $c", s.inResult && (scene == RESULT || scene == EXP_GAIN || scene == UNKNOWN))
+                assertTrue("$scene $s $c", s.inResult && (scene == RESULT || scene == BOND_LEVEL_UP || scene == EXP_GAIN || scene == UNKNOWN))
             }
         }
     }
@@ -331,6 +332,7 @@ class SessionPolicyTest {
     fun `其余动作的期待`() {
         // 「离开本场景」= 换成另一个认得出的场景；UNKNOWN（页间过场）不算离开
         assertEquals(MenuExpect(recognised - RESULT, 8_000L), SessionPolicy.expectAfter(TapBlank, RESULT))
+        assertEquals(MenuExpect(recognised - BOND_LEVEL_UP, 8_000L), SessionPolicy.expectAfter(TapBlank, BOND_LEVEL_UP))
         assertEquals(MenuExpect(recognised - EXP_GAIN, 8_000L), SessionPolicy.expectAfter(TapBlank, EXP_GAIN))
         assertEquals(MenuExpect(recognised, 8_000L), SessionPolicy.expectAfter(TapBlank, UNKNOWN))
         for (apple in Apple.entries) {

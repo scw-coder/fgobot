@@ -636,10 +636,9 @@ class EngineTest {
     }
 
     /**
-     * 点头像 → 状态窗静下来 → 交还主循环截参考图 → 点 × → 技能界面静下来 → 下一步。
+     * 点头像 → 状态窗静下来 → 交还主循环截参考图 → 点窗外关窗 → 技能界面静下来 → 下一步。
      *
-     * 每一段「画面还在动」的帧都要原地等：状态窗弹出、关闭都是动画，点早了 × 落在动画上，
-     * 关早了下一枪落在还没收起的窗上。
+     * 状态窗弹出、关闭都有动画。等弹出完成后再截图，等收起完成后再点下一步。
      */
     @Test
     fun `取参考图的点击与等待`() {
@@ -658,7 +657,7 @@ class EngineTest {
         val need = Engine.decide(Scene.SERVANT_DETAIL, MIN_STABLE_FRAMES, c, 5000L, FRAME)
         assertTrue("状态窗静止 $MIN_STABLE_FRAMES 帧应当交还主循环截参考图，实际 $need", need is Decision.NeedReference)
         assertEquals(3, (need as Decision.NeedReference).servant)
-        assertEquals("游标已越过取参考图那一步，停在点 ×", 2, need.next.index)
+        assertEquals("游标已越过取参考图那一步，停在关窗步骤", 2, need.next.index)
         c = need.next
 
         val close = Engine.decide(Scene.SERVANT_DETAIL, MIN_STABLE_FRAMES, c, 5000L, FRAME)

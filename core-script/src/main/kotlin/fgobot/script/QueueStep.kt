@@ -115,7 +115,7 @@ sealed interface QueueStep {
 
     // ---- 子项目 E：取参考图（E spec E2）与先看牌（E4） ----------------------------
     //
-    // 取参考图是三步：点头像打开状态窗 → 截参考图 → 点 × 关掉。先看牌也是三步：点攻击（复用
+    // 取参考图是三步：点头像打开状态窗 → 截参考图 → 点窗外关掉。先看牌也是三步：点攻击（复用
     // [TapAttack]）→ 先看检查 → 点返回。中间那步（[CaptureReference] / [PeekCheck]）**不点击**，
     // 在 `Engine.decide` 里像 [TurnBoundary] 一样单独摘出，理由见那里。
 
@@ -137,7 +137,7 @@ sealed interface QueueStep {
         override fun stripOrigin() = copy(origin = NO_ORIGIN)
     }
 
-    /** 点状态窗右上角的 × 关掉它，回技能界面。 */
+    /** 点状态窗左侧空白关窗，回技能界面。 */
     data class TapCloseDetail(override val origin: StepOrigin = NO_ORIGIN) : QueueStep {
         override fun stripOrigin() = copy(origin = NO_ORIGIN)
     }
@@ -184,7 +184,7 @@ fun referencedServants(axis: Axis): List<Int> =
         .sorted()
         .toList()
 
-/** 取第 [servant] 个从者的参考图：点头像 → 截参考图 → 点 ×（E spec E2）。 */
+/** 取第 [servant] 个从者的参考图：点头像 → 截参考图 → 点窗外关窗。 */
 private fun captureReferenceSteps(servant: Int, origin: StepOrigin): List<QueueStep> = listOf(
     QueueStep.TapPortrait(servant, origin),
     QueueStep.CaptureReference(servant, origin),

@@ -4,7 +4,7 @@ import kotlin.math.abs
 
 object FrameStability {
 
-    const val STABLE_MAX_DIFF = 9.5
+    val STABLE_MAX_DIFF get() = BattleConfig.current.vision.stableMaxDiff
 
     const val SAMPLE_STRIDE = 4
 

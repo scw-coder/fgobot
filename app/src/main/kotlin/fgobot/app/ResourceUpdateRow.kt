@@ -72,7 +72,7 @@ internal fun Activity.resourceUpdateRow() = stack(true).apply {
             dialog.setTitle("暂无新资源").setMessage("当前应用版本没有可用的新资源包。")
         } else {
             dialog.setTitle("发现资源更新 R${index.revision}")
-                .setMessage("下载约 ${(index.size + 1023) / 1024} KB，更新礼装、从者名录、显示名和识别模板。已有预设轴会保留。")
+                .setMessage("下载约 ${(index.size + 1023) / 1024} KB，更新礼装、从者名录、显示名、识别模板和战斗参数。已有预设轴会保留。")
                 .setPositiveButton("下载并应用") { _, _ ->
                     if (stopped()) runTask("正在下载并校验…", { updates.download(index) }, ::applyPack)
                 }

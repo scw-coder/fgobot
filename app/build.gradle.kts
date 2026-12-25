@@ -28,8 +28,8 @@ android {
         applicationId = "fgobot.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.3.0"
+        versionCode = 8
+        versionName = "0.3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "BUILD_ID", "\"$buildIdentifier\"")
@@ -79,6 +79,7 @@ android {
     }
     // core-vision.jar 还带有 JVM 用的同名资源，APK 只保留 assets 下的一份。
     packaging.resources.excludes += "fgobot/templates/**"
+    packaging.resources.excludes += "fgobot/battle.json"
 }
 
 dependencies {

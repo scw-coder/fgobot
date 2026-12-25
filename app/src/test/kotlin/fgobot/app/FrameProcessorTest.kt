@@ -4,6 +4,7 @@ import fgobot.script.AxisAction
 import fgobot.script.AxisParser
 import fgobot.script.Cursor
 import fgobot.script.Engine
+import fgobot.script.PickType
 import fgobot.script.Phase
 import fgobot.script.Probe
 import fgobot.script.MIN_STABLE_FRAMES
@@ -72,6 +73,77 @@ class FrameProcessorTest {
         clockMs = clock::read,
         dispatchTap = { taps += it },
     )
+
+    private fun nobleThenAny() = Cursor(listOf(
+        QueueStep.TapCard(AxisAction.PickNoble(3), 1),
+        QueueStep.TapCard(AxisAction.Pick(type = PickType.ANY), 2),
+        QueueStep.TapCard(AxisAction.Pick(type = PickType.ANY), 3),
+        QueueStep.TurnBoundary(1),
+    ))
+
+    @Test fun plannedCardsContinueThroughAnimationWithoutRereading() {
+        val p = processor()
+        var cursor = nobleThenAny()
+        fun step(ms: Long, scene: Scene) {
+            clock.advance(ms)
+            cursor = continueOf(p.onFrame(scene, MOVING, cursor, probes()))
+        }
+        step(0, Scene.CARD_SELECT)
+        step(10, Scene.ANIMATING)
+        assertTrue(taps.isEmpty())
+        step(87, Scene.CARD_SELECT)
+        val planned = cursor.pendingCards.map { it.point }
+        assertEquals(2, planned.size)
+        step(305, Scene.CARD_SELECT)
+        step(295, Scene.ANIMATING)
+        assertEquals(2, taps.size)
+        step(110, Scene.ANIMATING)
+        assertEquals(planned, taps.drop(1))
+        assertTrue(cursor.pendingCards.isEmpty())
+        assertEquals(3, taps.size)
+        assertEquals(setOf(1, 2), cursor.picked)
+        assertEquals(1, readCardsCalls)
+        step(300, Scene.ANIMATING)
+        assertEquals(3, taps.size)
+    }
+
+    @Test fun expiredOrInterruptedHandCannotOverrideScene() {
+        for (other in listOf(Scene.ANIMATING, Scene.UNKNOWN, Scene.WAVE_TRANSITION, Scene.TARGET_SELECT)) {
+            taps.clear()
+            val p = processor()
+            var c = continueOf(p.onFrame(Scene.CARD_SELECT, STILL, nobleThenAny(), probes()))
+            c = continueOf(p.onFrame(Scene.CARD_SELECT, STILL, c, probes()))
+            clock.advance(if (other == Scene.ANIMATING) 651 else 150)
+            c = continueOf(p.onFrame(other, STILL, c, probes()))
+            clock.advance(200)
+            c = continueOf(p.onFrame(Scene.ANIMATING, STILL, c, probes()))
+            assertEquals(1, taps.size)
+            p.onFrame(Scene.CARD_SELECT, STILL, c, probes())
+            assertEquals(2, taps.size)
+        }
+    }
+
+    @Test fun bothPlannedCardsCanRunWithoutBackButton() {
+        val p = processor()
+        var c = continueOf(p.onFrame(Scene.CARD_SELECT, STILL, nobleThenAny(), probes()))
+        c = continueOf(p.onFrame(Scene.CARD_SELECT, STILL, c, probes()))
+        repeat(2) {
+            clock.advance(300)
+            c = continueOf(p.onFrame(Scene.ANIMATING, MOVING, c, probes()))
+        }
+        assertEquals(3, taps.size)
+        assertEquals(1, readCardsCalls)
+        assertEquals(setOf(1, 2), c.picked)
+    }
+
+    @Test fun lastRuleFailureStopsBeforeFirstTap() {
+        val steps = nobleThenAny().steps.toMutableList()
+        steps[2] = QueueStep.TapCard(AxisAction.Pick(type = PickType.ARTS), 3)
+        val outcome = processor().onFrame(Scene.CARD_SELECT, STILL, Cursor(steps, snapshot = snapshot()), probes())
+        assertTrue(outcome is FrameOutcome.Failed)
+        assertEquals(2, (outcome as FrameOutcome.Failed).reason.stepIndex)
+        assertTrue(taps.isEmpty())
+    }
 
     private fun snapshot() = CardSnapshot(
         commandCards = (1..5).map {
@@ -612,7 +684,7 @@ class FrameProcessorTest {
 
     // ---- 子项目 E：取参考图（E spec E2、E8） ---------------------------------
 
-    /** 点头像 → 截参考图 → 点 ×。游标直接摆在「截参考图」那一步：它不点击，READY 就是刚走到它时的相位。 */
+    /** 点头像 → 截参考图 → 点窗外关窗。游标直接摆在「截参考图」那一步：它不点击，READY 就是刚走到它时的相位。 */
     private fun atCaptureReference() = Cursor(
         steps = listOf(QueueStep.TapPortrait(3), QueueStep.CaptureReference(3), QueueStep.TapCloseDetail()),
         index = 1,
@@ -640,7 +712,7 @@ class FrameProcessorTest {
         referenceCaptured = true
         val next = continueOf(processor().onFrame(Scene.SERVANT_DETAIL, STILL, atCaptureReference(), probes()))
         assertEquals(listOf(3), captureCalls)
-        assertEquals("游标越过取参考图那一步，停在点 ×", 2, next.index)
+        assertEquals("游标越过取参考图那一步，停在关窗步骤", 2, next.index)
         assertEquals(QueueStep.TapCloseDetail(), next.current)
         assertTrue("截参考图那一帧不点", taps.isEmpty())
     }

@@ -268,7 +268,7 @@ class RoisTest {
     }
 
     @Test
-    fun `头像点击区、状态窗关闭按钮与卡图参考区都落在画面内`() {
+    fun `头像点击区、状态窗外关窗区与卡图参考区都落在画面内`() {
         val rois = (1..3).map { "头像 $it" to Rois.servantPortrait(it) } +
             listOf("DETAIL_CLOSE" to Rois.DETAIL_CLOSE, "DETAIL_ART_REF" to Rois.DETAIL_ART_REF)
         rois.forEach { (name, r) ->

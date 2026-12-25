@@ -7,6 +7,9 @@ import fgobot.vision.Rois
 /** 归一化点击坐标。 */
 data class TapPoint(val nx: Float, val ny: Float)
 
+/** 宝具占行动顺序，不占下排的命令卡位。 */
+data class PlannedCard(val point: TapPoint, val commandSlot: Int?)
+
 /**
  * `QueueStep` → 该点哪里。
  *
@@ -50,11 +53,17 @@ object TapPlanner {
         is QueueStep.TapSpeedUp -> center(Rois.SPEED_UP_TAP)
         is QueueStep.TapCard -> {
             val snap = checkNotNull(snapshot) { "点卡之前必须先有选卡快照（引擎的 NeedCards 环节）" }
-            when (val pick = step.pick) {
-                is AxisAction.PickNoble -> center(Rois.nobleCard(pick.servant))
-                is AxisAction.Pick -> center(Rois.commandCard(CardResolver.resolve(pick, snap, picked)))
-                else -> error("TapCard 只能携带 Pick 或 PickNoble，实际是 $pick")
-            }
+            planCard(step, snap, picked).point
         }
     }
+
+    internal fun planCard(step: QueueStep.TapCard, snapshot: CardSnapshot, picked: Set<Int>): PlannedCard =
+        when (val pick = step.pick) {
+            is AxisAction.PickNoble -> PlannedCard(center(Rois.nobleCard(pick.servant)), null)
+            is AxisAction.Pick -> {
+                val slot = CardResolver.resolve(pick, snapshot, picked)
+                PlannedCard(center(Rois.commandCard(slot)), slot)
+            }
+            else -> error("TapCard 只能携带 Pick 或 PickNoble，实际是 $pick")
+        }
 }

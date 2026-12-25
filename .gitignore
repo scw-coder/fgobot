@@ -16,6 +16,7 @@ __pycache__/
 *.mp4
 *.json
 !app/src/main/assets/axes/reference.json
+!core-vision/src/main/resources/fgobot/battle.json
 *.png
 !app/src/main/res/mipmap-*/launcher_artwork.png
 *.jpg

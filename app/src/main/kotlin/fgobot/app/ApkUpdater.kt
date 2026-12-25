@@ -87,7 +87,7 @@ internal class ApkUpdater(private val activity: Activity) {
 
     fun check() {
         if (job != null || !stopped()) return
-        run("检查应用更新", null, { latestApk(BuildConfig.VERSION_NAME) }) { release ->
+        run("检查应用更新", null, { latestApk(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE) }) { release ->
             if (release == null) {
                 message("暂无新版本", "当前版本 v${BuildConfig.VERSION_NAME}")
             } else {
@@ -115,7 +115,7 @@ internal class ApkUpdater(private val activity: Activity) {
                 val flags = PackageManager.GET_SIGNING_CERTIFICATES
                 val archive = requireNotNull(pm.getPackageArchiveInfo(temp.path, flags))
                 val installed = pm.getPackageInfo(activity.packageName, flags)
-                require(canReplaceApk(installed.identity(), archive.identity(), release.version))
+                require(canReplaceApk(installed.identity(), archive.identity(), release))
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 if (!temp.renameTo(target)) throw IOException()
                 dir.listFiles()?.filter { it != target && it.extension == "apk" }?.forEach { it.delete() }
@@ -216,6 +216,10 @@ internal class ApkUpdater(private val activity: Activity) {
                 busy.dismiss()
                 result.onSuccess(done).onFailure {
                     val reason = when {
+                        it is UpdateHttpException && it.status == 404 && size == null ->
+                            "未找到更新清单，请打开发布页查看最新版本。"
+                        it is UpdateHttpException -> "无法获取更新文件（HTTP ${it.status}），请稍后重试或打开发布页。"
+                        size == null && it is IOException -> "无法连接到发布页，请检查网络后重试。"
                         it is IOException -> "请检查网络连接和可用存储空间。"
                         size == null -> "无法读取最新版本信息。"
                         else -> "安装包的内容、版本或签名不匹配，已停止安装。"

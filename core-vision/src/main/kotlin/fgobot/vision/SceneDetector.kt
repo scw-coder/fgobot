@@ -1,6 +1,6 @@
 package fgobot.vision
 
-class SceneDetector(private val threshold: Float = MATCH_THRESHOLD) {
+class SceneDetector(private val threshold: Float? = null) {
 
     private val tplAttack = ScaledTemplate("fgobot/templates/anchor_attack.tpl")
     private val tplBack = ScaledTemplate("fgobot/templates/anchor_back.tpl")
@@ -35,15 +35,17 @@ class SceneDetector(private val threshold: Float = MATCH_THRESHOLD) {
         ) {
             return Scene.BATTLE_END
         }
-        if (hit(frame, tplBack, Rois.SEARCH_BACK)) return Scene.CARD_SELECT
+        if (hit(frame, tplBack, Rois.SEARCH_BACK, backThreshold)) return Scene.CARD_SELECT
         if (hit(frame, tplAttack, Rois.SEARCH_ATTACK)) return Scene.SKILL_PHASE
         if (hit(frame, tplStartTask, Rois.SEARCH_START_TASK)) return Scene.UNKNOWN
         if (hit(frame, tplContinuePrompt, Rois.SEARCH_CONTINUE_PROMPT)) return Scene.UNKNOWN
         return Scene.ANIMATING
     }
 
-    private fun hit(frame: Frame, template: ScaledTemplate, search: Roi): Boolean =
-        matchTemplate(frame, template.forFrame(frame), search).score >= threshold
+    private val backThreshold get() = threshold ?: BattleConfig.current.vision.backThreshold
+
+    private fun hit(frame: Frame, template: ScaledTemplate, search: Roi, minimum: Float = threshold ?: MATCH_THRESHOLD): Boolean =
+        matchTemplate(frame, template.forFrame(frame), search).score >= minimum
 
     private fun hasBlockingOverlay(frame: Frame, whole: Float): Boolean {
         val center = frame.meanValue(Rois.POPUP_PROBE, PROBE_STEP)

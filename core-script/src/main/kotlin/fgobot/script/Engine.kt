@@ -1,5 +1,6 @@
 package fgobot.script
 
+import fgobot.vision.BattleConfig
 import fgobot.vision.CardSnapshot
 import fgobot.vision.Scene
 import kotlin.math.max
@@ -18,6 +19,8 @@ data class Cursor(
     val unknownStreak: Int = 0,
 
     val pendingHalt: HaltReason? = null,
+    /** 本手牌已排好但未派发的点击。只在连续选卡时有效。 */
+    val pendingCards: List<PlannedCard> = emptyList(),
 ) {
     val current: QueueStep? get() = steps.getOrNull(index)
     val finished: Boolean get() = index >= steps.size
@@ -103,7 +106,7 @@ object Engine {
                     )
                 )
             } else {
-                Decision.Wait(cursor.copy(unknownStreak = streak))
+                Decision.Wait(cursor.copy(unknownStreak = streak, pendingCards = emptyList()))
             }
         }
 
@@ -116,6 +119,9 @@ object Engine {
         // 必须交还控制权的点——要真点一下、要真读一次卡、还没到点、或者停机——
         // 才返回。循环必然终止：每次继续都让 c.index 严格增大，步数有限。
         var c = if (cursor.unknownStreak == 0) cursor else cursor.copy(unknownStreak = 0)
+        if (c.pendingCards.isNotEmpty() && scene != Scene.CARD_SELECT && scene != Scene.ANIMATING) {
+            c = c.copy(pendingCards = emptyList())
+        }
         while (true) {
             if (c.finished) return Decision.Done
             val step = c.current!!
@@ -157,6 +163,7 @@ object Engine {
                             turnNo = step.turnNo + 1,
                             snapshot = null,       // 新回合重新读卡
                             picked = emptySet(),
+                            pendingCards = emptyList(),
                             phase = Phase.READY,
                         )
                     )
@@ -202,10 +209,17 @@ object Engine {
 
             when (c.phase) {
                 Phase.READY -> {
+                    // 除技能加速外，只有已规划的第二、三张卡可在短暂的动画帧上继续。
+                    // 其他场景（含未知弹窗）会清空计划，恢复选卡界面后再规划剩余点击。
                     if (step is QueueStep.TapSpeedUp && scene !in SPEED_UP_SCENES) return Decision.Wait(c)
                     val required = requiredScene(step)
-                    if (required != null && scene != required) return Decision.Wait(c)
-                    return tryTap(scene, c, step)
+                    if (required != null && scene != required) {
+                        val continuing = scene == Scene.ANIMATING && step is QueueStep.TapCard &&
+                            step.ordinal in 2..3 && c.pendingCards.isNotEmpty() && c.snapshot != null &&
+                            elapsedSinceTapMs in 1L..BattleConfig.current.timing.cardPlanWindowMs
+                        if (!continuing) return Decision.Wait(c)
+                    }
+                    return tryTap(c, step)
                 }
                 Phase.SETTLING, Phase.AWAITING ->
                     when (val r = settle(scene, stableStreak, c, step, elapsedSinceTapMs, framePeriodMs)) {
@@ -227,7 +241,7 @@ object Engine {
         is QueueStep.TapOrderCard,
         is QueueStep.TapOrderConfirm -> Scene.ORDER_CHANGE
         is QueueStep.TurnBoundary -> null
-        // 子项目 E：头像在技能界面点；截参考图、点 × 只能在状态窗上；先看检查、点返回只能在选卡界面上
+        // 子项目 E：头像在技能界面点；截参考图、关窗只能在状态窗打开时执行；先看检查、点返回只能在选卡界面上
         is QueueStep.TapPortrait -> Scene.SKILL_PHASE
         is QueueStep.CaptureReference,
         is QueueStep.TapCloseDetail -> Scene.SERVANT_DETAIL
@@ -243,41 +257,39 @@ object Engine {
         data class Terminal(val decision: Decision) : StepResult
     }
 
-    private fun tryTap(scene: Scene, c: Cursor, step: QueueStep): Decision {
-        // 走到这里时 scene == requiredScene(step) 已经由调用方（decide() 的 READY 分支）
-        // 保证——TapCard 要求的场景是 CARD_SELECT，所以这里不用再判一次场景。
-        // 唯一的例外是 TapSpeedUp：它的 requiredScene 是 null，进来时场景是白名单 SPEED_UP_SCENES
-        // 里的任意一种（ANIMATING / SKILL_PHASE / WAVE_TRANSITION），不是某一个特定场景。
-        if (step is QueueStep.TapCard && c.snapshot == null) {
-            return Decision.NeedCards(c)
+    private fun tryTap(c: Cursor, step: QueueStep): Decision {
+        if (step !is QueueStep.TapCard) {
+            val point = checkNotNull(TapPlanner.plan(step, c.snapshot, c.picked)) { "无点击坐标：$step" }
+            return Decision.Tap(point, c.copy(phase = Phase.SETTLING))
         }
 
-        val point = try {
-            TapPlanner.plan(step, c.snapshot, c.picked)
-        } catch (e: CardNotFoundException) {
-            return Decision.Halt(
-                HaltReason(c.index, step, step.origin, expected = "找到轴指定的卡", actual = e.message ?: "找不到卡")
-            )
-        } ?: error(
-            "TapPlanner.plan 对 $step 返回了 null——会返回 null 的 TurnBoundary / CaptureReference / " +
-                "PeekCheck 在 decide() 里已经被单独摘出，不会走到 tryTap。新增了会返回 null 的 QueueStep 类型吗？" +
-                "悄悄跳过这一步不点，跟总 spec §4.3「宁可停下来，也不能盲点」的精神相悖，" +
-                "所以这里选择直接炸，而不是像早期版本那样静默 index+1。"
-        )
-
-        // CardResolver.resolve 在这里被调了第二次（TapPlanner.plan 内部已调过一次）。
-        // 这是有意的: 它是纯函数、跑在已缓存的 CardSnapshot 上（微秒级），而让
-        // TapPlanner 顺带把卡位返回出来会把「该点哪里」和「点了哪张」两件事糅进
-        // 同一个返回值。宁可算两遍，也不要一个返回 Pair 的 plan()。
-        //
-        // 只对 Pick 累加: 宝具卡在独立的一行，不占命令卡的 1..5 卡位。
-        val nextPicked = if (step is QueueStep.TapCard && step.pick is AxisAction.Pick) {
-            c.picked + CardResolver.resolve(step.pick, c.snapshot!!, c.picked)
-        } else {
-            c.picked
+        val snapshot = c.snapshot ?: return Decision.NeedCards(c)
+        val plan = c.pendingCards.ifEmpty {
+            // 正式选卡先排完这一组。后面的规则落空时，首张也不点，保留完整的手牌。
+            val cards = mutableListOf<PlannedCard>()
+            var reserved = c.picked
+            for (ordinal in step.ordinal..3) {
+                val index = c.index + cards.size
+                val card = c.steps.getOrNull(index) as? QueueStep.TapCard ?: break
+                if (card.ordinal != ordinal) break
+                val tap = try {
+                    TapPlanner.planCard(card, snapshot, reserved)
+                } catch (e: CardNotFoundException) {
+                    return Decision.Halt(HaltReason(
+                        index, card, card.origin, expected = "找到轴指定的卡", actual = e.message ?: "找不到卡"
+                    ))
+                }
+                cards += tap
+                tap.commandSlot?.let { reserved = reserved + it }
+            }
+            cards
         }
-
-        return Decision.Tap(point, c.copy(phase = Phase.SETTLING, picked = nextPicked))
+        val tap = plan.first()
+        return Decision.Tap(tap.point, c.copy(
+            phase = Phase.SETTLING,
+            picked = tap.commandSlot?.let { c.picked + it } ?: c.picked,
+            pendingCards = plan.drop(1),
+        ))
     }
 
     private fun settle(
@@ -288,7 +300,10 @@ object Engine {
         elapsedSinceTapMs: Long,
         framePeriodMs: Long,
     ): StepResult {
-        val settleMs = max(SETTLE_MIN_MS, framePeriodMs * 2)
+        val minimum = if (step is QueueStep.TapCard && step.ordinal < 3) {
+            BattleConfig.current.timing.cardIntervalMs
+        } else SETTLE_MIN_MS
+        val settleMs = max(minimum, framePeriodMs * 2)
         if (c.phase == Phase.SETTLING && elapsedSinceTapMs < settleMs) {
             return StepResult.Terminal(Decision.Wait(c))
         }
@@ -309,7 +324,7 @@ object Engine {
             if (step is QueueStep.TapBack) {
                 c.pendingHalt?.let { return StepResult.Terminal(Decision.Halt(it)) }
                 return StepResult.Advance(
-                    c.copy(index = c.index + 1, phase = Phase.READY, snapshot = null, picked = emptySet())
+                    c.copy(index = c.index + 1, phase = Phase.READY, snapshot = null, picked = emptySet(), pendingCards = emptyList())
                 )
             }
             return StepResult.Advance(c.copy(index = c.index + 1, phase = Phase.READY))

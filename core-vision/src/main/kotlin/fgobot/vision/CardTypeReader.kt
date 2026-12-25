@@ -12,17 +12,15 @@ import kotlin.math.abs
  */
 object CardTypeReader {
 
-    private const val HUE_BUSTER = 16f   // 红
-    private const val HUE_ARTS = 214f    // 蓝
-    private const val HUE_QUICK = 86f    // 绿
+    private val HUE_BUSTER get() = BattleConfig.current.vision.busterHue.toFloat()   // 红
+    private val HUE_ARTS get() = BattleConfig.current.vision.artsHue.toFloat()    // 蓝
+    private val HUE_QUICK get() = BattleConfig.current.vision.quickHue.toFloat()    // 绿
 
-    private const val HUE_TOLERANCE = 80f
+    private val HUE_TOLERANCE get() = BattleConfig.current.vision.hueTolerance
 
-    private val references = listOf(
-        CardType.BUSTER to HUE_BUSTER,
-        CardType.ARTS to HUE_ARTS,
-        CardType.QUICK to HUE_QUICK,
-    )
+    private val references by TemplateIO.cached {
+        CardType.entries.map { it to baseHue(it) }
+    }
 
     /**
      * 把色相分类成卡型，返回类型与置信度。命令卡与宝具卡共用同一套基准色相与

@@ -72,6 +72,8 @@ object TemplateIO {
         }
     }
 
+    internal fun open(path: String): InputStream = openResource(path)
+
     /** 读取内置模板，路径形如 "fgobot/templates/anchor_attack.tpl"。 */
     fun loadResource(path: String): Frame {
         return openResource(path).use(::read)

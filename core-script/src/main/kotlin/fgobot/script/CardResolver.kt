@@ -1,5 +1,6 @@
 package fgobot.script
 
+import fgobot.vision.BattleConfig
 import fgobot.vision.Card
 import fgobot.vision.CardSnapshot
 import fgobot.vision.CardType
@@ -15,7 +16,7 @@ object CardResolver {
      * 这条对通配符**同样生效**。放宽它等于允许引擎点一张自己都没看清的卡，
      * 那正是总 spec §4.3 要防的盲点。
      */
-    const val MIN_CONFIDENCE = 0.7f
+    val MIN_CONFIDENCE get() = BattleConfig.current.vision.cardConfidence
 
     /**
      * @param picked 本回合已点过的卡位。引擎自己记，不问画面（spec §5.4）

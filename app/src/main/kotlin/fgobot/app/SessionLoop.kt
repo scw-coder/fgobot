@@ -326,7 +326,7 @@ class SessionLoop(
      * - 还是动作时那个场景 → 当成点击丢了，**重发一次**；再超时停机「点『按钮』后 X s 仍是 场景」；
      * - 别的认得出的场景 → 停机，两个都点名「点『按钮』后出现 场景（期待 集合）」。
      *
-     * 结算页（RESULT / EXP_GAIN）上的空白轻点不走「重发一次」，见 [awaitPageTurn]（裁定 R51）。
+     * 结算页（RESULT / BOND_LEVEL_UP / EXP_GAIN）上的空白轻点不走「重发一次」，见 [awaitPageTurn]（裁定 R51）。
      */
     private fun await(action: SessionAction, acted: MenuScene): Pair<Frame, MenuScene> {
         if (action == SessionAction.TapBlank && acted in RESULT_PAGES) return awaitPageTurn(acted)
@@ -358,11 +358,11 @@ class SessionLoop(
     }
 
     /**
-     * 裁定 R51：结算页（[page] 是 RESULT 或 EXP_GAIN）上点了一下空白之后等翻页。帧间稳定不等于动画放完——数字滚动、
+     * 裁定 R51：结算页（[page] 属于 [RESULT_PAGES]）上点了一下空白之后等翻页。帧间稳定不等于动画放完——数字滚动、
      * 经验条涨满时稳定判据照样成立，第一下常常只是跳过动画，升级还要再点掉一层。所以：
      * - 换成别的认得出的场景 → 返回它；
-     * - 稳定帧上还是这一页，第一下后等 [PAGE_SECOND_TAP_MS] 补点，后续按 [PAGE_TAP_INTERVAL_MS] 重试；
-     *   点满之后再过 [PAGE_TAP_INTERVAL_MS] 仍是这一页 → 停机「点了 5 次空白仍是 场景」；
+     * - 稳定帧上还是这一页，第一下后等 [PAGE_FAST_TAP_MS] 补点，牵绊升级弹窗沿用该间隔，普通页后续按 [PAGE_TAP_INTERVAL_MS] 重试；
+     *   点满之后再过一个相应的间隔仍是这一页 → 停机「点了 5 次空白仍是 场景」；
      * - 过场（UNKNOWN）上不点；离上一下满 [SessionPolicy.expectAfter] 的 8 s 仍是 UNKNOWN → 交回去再问策略（同 [await]）。
      *
      * 这几下是认得出的页面上的翻页，**不花** UNKNOWN 的 3 次轻点额度（[SessionState.blankTaps]，决定 9 的额度是给没见过的画面的）。
@@ -376,7 +376,10 @@ class SessionLoop(
             if (scene in expect.scenes) return frame to scene
             val since = clock.nowMs() - lastTap
             if (scene == page) {
-                val interval = if (taps == 1) PAGE_SECOND_TAP_MS else PAGE_TAP_INTERVAL_MS
+                // 多名从者连续升级时，两层弹窗可能都识别为同一场景。仍限制总点击数。
+                val interval = if (taps == 1 || page == MenuScene.BOND_LEVEL_UP) {
+                    PAGE_FAST_TAP_MS
+                } else PAGE_TAP_INTERVAL_MS
                 if (since < interval) continue
                 if (taps >= PAGE_TAP_LIMIT) throw SessionHalt("点了 $PAGE_TAP_LIMIT 次空白仍是 $page")
                 Log.i(TAG, "点空白后 ${since} ms 仍是 $page，再点一下（第 ${taps + 1} 下）")
@@ -649,17 +652,17 @@ class SessionLoop(
     private companion object {
         const val TAG = "fgobot.Session"
 
-        /** 牵绊、经验页第一下常只跳过动画。只提前同页的第二下，不加速后续重试。 */
-        const val PAGE_SECOND_TAP_MS = 600L
+        /** 牵绊、经验页第一下常只跳过动画。普通页只提前第二下，牵绊升级弹窗连续出现时沿用此间隔。 */
+        const val PAGE_FAST_TAP_MS = 600L
 
-        /** 升级弹层、页面卡住等情况，保留较长的重试和末次等待间隔。 */
+        /** 普通页卡住等情况，保留较长的重试和末次等待间隔。 */
         const val PAGE_TAP_INTERVAL_MS = 2_500L
 
         /** 裁定 R51：一页至多点几下空白（含第一下）。 */
         const val PAGE_TAP_LIMIT = 5
 
         /** 裁定 R51：点空白翻页的结算页。 */
-        val RESULT_PAGES = setOf(MenuScene.RESULT, MenuScene.EXP_GAIN)
+        val RESULT_PAGES = setOf(MenuScene.RESULT, MenuScene.BOND_LEVEL_UP, MenuScene.EXP_GAIN)
 
         /** 进入、刷新、滑动后等待可识别条目的统一上限（含过场和不稳定帧）。 */
         const val SUPPORT_ENTRIES_WAIT_MS = 20_000L

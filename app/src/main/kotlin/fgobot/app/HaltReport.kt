@@ -26,7 +26,7 @@ object HaltReport {
             appendLine("  提示  换人面板可能仍打开，请手动关闭")
         }
         // 子项目 E：同理，停在取参考图这三步上时状态窗可能开着（点了头像窗开了但没认出来、
-        // 截不到参考图、点 × 没关上）。代价同上：点头像那一步若是窗根本没开就超时，这行是误报。
+        // 截不到参考图、点窗外没关上）。代价同上：点头像那一步若是窗根本没开就超时，这行是误报。
         val mayLeaveDetailOpen = step is QueueStep.TapPortrait ||
             step is QueueStep.CaptureReference ||
             step is QueueStep.TapCloseDetail
@@ -124,7 +124,7 @@ object HaltReport {
         // 子项目 E。先看牌的「攻击」复用 TapAttack 的「点「攻击」」，origin 那一行指回 peekCards
         is QueueStep.TapPortrait -> "取参考图：点 ${step.servant} 号从者头像打开状态窗"
         is QueueStep.CaptureReference -> "取参考图：截 ${step.servant} 号从者状态窗里的宝具卡图"
-        is QueueStep.TapCloseDetail -> "取参考图：点 × 关闭从者状态窗"
+        is QueueStep.TapCloseDetail -> "取参考图：点左侧空白关闭从者状态窗"
         is QueueStep.PeekCheck -> "先看牌：按本回合的选卡规则试选一遍"
         is QueueStep.TapBack -> "先看牌：点「返回」回技能界面"
         // 子项目 E 技能加速。停在这一步多半是两种：一直停在弹出界面上不敢点（卡死守卫），或点完迟迟回不到

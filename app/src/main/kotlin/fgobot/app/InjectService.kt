@@ -10,6 +10,7 @@ import android.util.Log
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import fgobot.input.InputInjector
+import fgobot.vision.BattleConfig
 import kotlin.math.hypot
 
 object InjectGeometry {
@@ -206,7 +207,7 @@ class InjectService : AccessibilityService(), InputInjector {
         const val TAG = "fgobot.Inject"
 
         /** spec §6.3：FGO 每次点击间有数百毫秒动画，几十毫秒的按压绰绰有余。 */
-        const val PRESS_MS = 60L
+        val PRESS_MS get() = BattleConfig.current.timing.pressMs
 
         /** `swipe` 等完成的余量：总等待上限 = 拖动 + 停顿 + 这么多。task-7 brief 定的值。 */
         const val SWIPE_TIMEOUT_SLACK_MS = 2000L

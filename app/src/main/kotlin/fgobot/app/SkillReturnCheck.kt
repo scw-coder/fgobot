@@ -1,5 +1,6 @@
 package fgobot.app
 
+import fgobot.vision.BattleConfig
 import fgobot.script.Cursor
 import fgobot.script.Phase
 import fgobot.script.QueueStep
@@ -22,7 +23,7 @@ internal class SkillReturnCheck private constructor(
         if (step.origin != skill.origin || elapsedMs >= expectationOf(step).timeoutMs) return 0
         if (scene == Scene.ANIMATING) sawAnimation = true
 
-        val matches = sawAnimation && scene == Scene.SKILL_PHASE && elapsedMs >= 4_000L &&
+        val matches = sawAnimation && scene == Scene.SKILL_PHASE && elapsedMs >= BattleConfig.current.timing.skillCooldownCheckMs &&
             diff.isFinite() && probes.skillBar(skill.servant)?.confirmsUse(before, skill.slot) == true
         streak = if (matches) streak + 1 else 0
         return streak

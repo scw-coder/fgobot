@@ -35,6 +35,23 @@ class PublicTemplateTest {
         assertEquals(MenuScene.CONTINUE_PROMPT, MenuDetector().detect(frame))
     }
 
+    @Test fun bondLevelUpTakesPriorityOverResult() {
+        val frame = frameWith("battle_result", Rois.ANCHOR_BATTLE_RESULT)
+        val detector = MenuDetector()
+        assertEquals(MenuScene.RESULT, detector.detect(frame))
+        fun overlay(name: String, rect: PixelRect) {
+            val tpl = TemplateIO.loadResource("fgobot/templates/anchor_bond_level_$name.tpl")
+            for (y in 0 until tpl.height) {
+                tpl.pixels.copyInto(frame.pixels, (rect.top + y) * frame.width + rect.left,
+                    y * tpl.width, (y + 1) * tpl.width)
+            }
+        }
+        overlay("message", Rois.BOND_LEVEL_MESSAGE_TEMPLATE)
+        assertEquals(MenuScene.RESULT, detector.detect(frame))
+        overlay("banner", Rois.BOND_LEVEL_BANNER_TEMPLATE)
+        assertEquals(MenuScene.BOND_LEVEL_UP, detector.detect(frame))
+    }
+
     @Test fun packagedTemplatesAreReadable() {
         val root = File("src/main/resources")
         val templates = root.walkTopDown().filter { it.extension == "tpl" }.toList()

@@ -19,7 +19,7 @@ data class SessionConfig(val targetRuns: Int, val apple: Apple?, val refillLimit
  *
  * @param runsDone 已打完的局数（含刚打完的这一局），所以会话开始时是 1。
  * @param inResult 是否在结算段：从 BATTLE_END 起到首次点「连续出击」为止（spec §五）。
- * @param blankTaps 本结算段在 UNKNOWN 上空白轻点过几次；翻页的轻点（RESULT / EXP_GAIN）不算。
+ * @param blankTaps 本结算段在 UNKNOWN 上空白轻点过几次；翻页的轻点（RESULT / BOND_LEVEL_UP / EXP_GAIN）不算。
  */
 data class SessionState(val runsDone: Int = 1, val refills: Int = 0, val inResult: Boolean = true, val blankTaps: Int = 0)
 
@@ -44,7 +44,7 @@ sealed interface SessionAction {
     data class Halt(val message: String) : SessionAction
 
     /**
-     * 不点，等画面变化；非结算段的 UNKNOWN（以及结算段外的 RESULT / EXP_GAIN，裁定 R53）由 SessionLoop
+     * 不点，等画面变化；非结算段的 UNKNOWN（以及结算段外的 RESULT / BOND_LEVEL_UP / EXP_GAIN，裁定 R53）由 SessionLoop
      * 计满 [SessionPolicy.UNKNOWN_HALT_MS] 停机。
      */
     data object Wait : SessionAction
@@ -58,7 +58,7 @@ data class MenuExpect(val scenes: Set<MenuScene>, val timeoutMs: Long)
  * 安全边界：
  * - 只点已识别场景上属于该场景的那一个按钮；AP_RECOVER 上**不出 [SessionAction.Tap]**，只会 [SessionAction.EatApple]
  *   或 [SessionAction.Halt]——圣晶石那一行不可能经这里被点到（spec 决定 10）。
- * - 空白轻点只在结算段（spec 决定 9）：结算段之外连 RESULT / EXP_GAIN 上也不轻点（裁定 R53），只 [SessionAction.Wait]。
+ * - 空白轻点只在结算段（spec 决定 9）：结算段之外连 RESULT / BOND_LEVEL_UP / EXP_GAIN 上也不轻点（裁定 R53），只 [SessionAction.Wait]。
  */
 object SessionPolicy {
     /** 结算段在 UNKNOWN 上最多轻点几次（spec 决定 9），满了停机。 */
@@ -71,7 +71,7 @@ object SessionPolicy {
 
     fun decide(scene: MenuScene, s: SessionState, c: SessionConfig): Pair<SessionAction, SessionState> = when (scene) {
         // 裁定 R53：结算段之外只等不点——空白点位落在助战列表上是一条条目的名牌，点下去就是选了人。
-        MenuScene.RESULT, MenuScene.EXP_GAIN -> (if (s.inResult) SessionAction.TapBlank else SessionAction.Wait) to s
+        MenuScene.RESULT, MenuScene.BOND_LEVEL_UP, MenuScene.EXP_GAIN -> (if (s.inResult) SessionAction.TapBlank else SessionAction.Wait) to s
         MenuScene.BOND_CE_REWARD ->
             (if (s.inResult) SessionAction.Tap(MenuButton.BOND_CE_NEXT) else SessionAction.Wait) to s
         MenuScene.BOND_CE_DETAIL ->
@@ -126,7 +126,7 @@ object SessionPolicy {
             // 关闭详情后继续结算。同一局也可能有下一张羁绊礼装。
             MenuButton.BOND_CE_CLOSE -> MenuExpect(
                 setOf(
-                    MenuScene.RESULT, MenuScene.EXP_GAIN, MenuScene.DROPS, MenuScene.EVENT_REWARD,
+                    MenuScene.RESULT, MenuScene.BOND_LEVEL_UP, MenuScene.EXP_GAIN, MenuScene.DROPS, MenuScene.EVENT_REWARD,
                     MenuScene.FRIEND_REQUEST, MenuScene.BOND_CE_REWARD, MenuScene.CONTINUE_PROMPT,
                     MenuScene.ENTRY_TOKEN_INSUFFICIENT,
                 ), 8_000L,
@@ -151,7 +151,7 @@ object SessionPolicy {
             MenuButton.REFRESH -> MenuExpect(setOf(MenuScene.REFRESH_CONFIRM), 8_000L)
         }
 
-        // RESULT / EXP_GAIN：「离开本场景 / 8 s」。UNKNOWN 上的轻点 spec 表里写「—」，取同一个 8 s。
+        // RESULT / BOND_LEVEL_UP / EXP_GAIN：「离开本场景 / 8 s」。UNKNOWN 上的轻点 spec 表里写「—」，取同一个 8 s。
         SessionAction.TapBlank -> MenuExpect(RECOGNISED - scene, 8_000L)
 
         is SessionAction.EatApple -> MenuExpect(setOf(MenuScene.APPLE_CONFIRM), 8_000L)
@@ -159,7 +159,7 @@ object SessionPolicy {
         // 点中助战后等的是战斗内 `Scene.SKILL_PHASE` / 30 s（读条），不是战斗外场景，所以集合为空。
         SessionAction.FindSupport -> MenuExpect(emptySet(), 30_000L)
 
-        // UNKNOWN 上等的是任一认得出的场景；结算段外的 RESULT / EXP_GAIN 上（裁定 R53）等的是换成别的场景，
+        // UNKNOWN 上等的是任一认得出的场景；结算段外的 RESULT / BOND_LEVEL_UP / EXP_GAIN 上（裁定 R53）等的是换成别的场景，
         // 否则期待当场满足、SessionLoop 原地反复问策略，永远不到 20 s 停机。
         SessionAction.Wait -> MenuExpect(RECOGNISED - scene, UNKNOWN_HALT_MS)
 
