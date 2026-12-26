@@ -47,26 +47,18 @@ object AxisParser {
             if (!posSeen.add(s.pos)) {
                 throw AxisFormatException("servants[$i]: pos ${s.pos} 重复")
             }
-            s.rarity?.let { if (it !in 0..5) throw AxisFormatException("servants[$i]: rarity 必须在 0..5，实际 $it") }
-            fun bad(msg: String): Nothing = throw AxisFormatException("servants[$i]「${s.label}」: $msg")
-            s.minLevel?.let { if (it !in 1..120) bad("minLevel 必须在 1..120，实际 $it") }
-            s.minNp?.let { if (it !in 1..5) bad("minNp 必须在 1..5，实际 $it") }
-            if (!s.support) {
-                if (s.minLevel != null) bad("minLevel 只能标在助战（support = true）的从者上")
-                if (s.minNp != null) bad("minNp 只能标在助战（support = true）的从者上")
-                if (s.grand) bad("grand 只能标在助战（support = true）的从者上")
-                if (s.essences.isNotEmpty()) bad("礼装只能设在助战上")
-            }
-            for ((slot, templates) in s.essences) {
-                if (templates.isEmpty() || !templates.all(SupportEssenceReader::isValid)) {
-                    bad("${slot.cn}模板无效，请重新选择")
-                }
-            }
+            validateServant(s, "servants[$i]")
         }
-        // 助战一场只能借一位（子项目 A 决定 11）：标了两位，选助战时不知道该去找谁。
         val supportCount = axis.servants.count { it.support }
         if (supportCount > 1) {
             throw AxisFormatException("servants: support 至多一位，实际 $supportCount 位")
+        }
+        axis.benchSupport?.let { s ->
+            if (supportCount > 0) throw AxisFormatException("前排和后排不能同时指定助战")
+            if (s.pos !in 4..6) throw AxisFormatException("benchSupport: pos 必须在 4..6，实际 ${s.pos}")
+            if (!s.support) throw AxisFormatException("benchSupport: 后排助战必须设置 support = true")
+            if (s.isFree) throw AxisFormatException("benchSupport: 后排助战名字不能为空")
+            validateServant(s, "benchSupport")
         }
 
         if (axis.turns.isEmpty()) throw AxisFormatException("轴里一个回合都没有")
@@ -104,6 +96,24 @@ object AxisParser {
                 throw AxisFormatException(
                     "回合 $turnNo：attack 之后的选卡指令必须恰好 3 个（游戏选满三张自动推进），实际 ${after.size} 个"
                 )
+            }
+        }
+    }
+
+    private fun validateServant(s: ServantRef, path: String) {
+        s.rarity?.let { if (it !in 0..5) throw AxisFormatException("$path: rarity 必须在 0..5，实际 $it") }
+        fun bad(msg: String): Nothing = throw AxisFormatException("$path「${s.label}」: $msg")
+        s.minLevel?.let { if (it !in 1..120) bad("minLevel 必须在 1..120，实际 $it") }
+        s.minNp?.let { if (it !in 1..5) bad("minNp 必须在 1..5，实际 $it") }
+        if (!s.support) {
+            if (s.minLevel != null) bad("minLevel 只能标在助战（support = true）的从者上")
+            if (s.minNp != null) bad("minNp 只能标在助战（support = true）的从者上")
+            if (s.grand) bad("grand 只能标在助战（support = true）的从者上")
+            if (s.essences.isNotEmpty()) bad("礼装只能设在助战上")
+        }
+        for ((slot, templates) in s.essences) {
+            if (templates.isEmpty() || !templates.all(SupportEssenceReader::isValid)) {
+                bad("${slot.cn}模板无效，请重新选择")
             }
         }
     }

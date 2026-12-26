@@ -112,17 +112,18 @@ class AxisEditActivity : Activity() {
         }
         team.append(checkNotNull(nameEdit), 6)
         team.append(caption(getString(R.string.axis_team_header), 17, bold = true), 17)
-        team.append(caption("勾选助战后，按名字和职介查找从者", 12, Ink.secondary), 2)
+        team.append(caption("按开战时的阵容填写首发三人。前后排共可指定一位助战。", 12, Ink.secondary), 2)
         axis.servants.sortedBy { it.pos }.forEach { s ->
             team.append(servantRow(s), 5)
-            if (s.support) {
-                team.append(supportMinimumRow(s))
-                team.append(essencePicker.controls(s.essences, ::importEssences) { selection ->
-                    rememberName()
-                    axis = setSupportEssences(axis, s.pos, selection)
-                    render()
-                }, 6)
-            }
+        }
+        team.append(benchControls(), 8)
+        axis.supportRef?.let { s ->
+            team.append(supportMinimumRow(s), 4)
+            team.append(essencePicker.controls(s.essences, ::importEssences) { selection ->
+                rememberName()
+                axis = setSupportEssences(axis, s.pos, selection)
+                render()
+            }, 6)
         }
         axis.turns.indices.forEach { t -> container.append(turnView(t), 12) }
         container.append(Button(this).apply {
@@ -180,7 +181,7 @@ class AxisEditActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PICK_ESSENCES || resultCode != RESULT_OK) return
-        val support = axis.servants.singleOrNull { it.support } ?: return
+        val support = axis.supportRef ?: return
         essencePicker.importImage(data?.data ?: return) { picked ->
             axis = setSupportEssences(axis, support.pos, support.essences.withAddedEssences(picked))
             render()
@@ -232,8 +233,79 @@ class AxisEditActivity : Activity() {
             text = getString(R.string.axis_support)
             // 先赋初值再挂监听，理由同先看牌的勾选框
             isChecked = s.support
-            setOnCheckedChangeListener { _, checked -> axis = setSupport(axis, s.pos, checked); render() }
+            setOnCheckedChangeListener { _, checked ->
+                rememberName()
+                axis = setSupport(axis, s.pos, checked)
+                render()
+            }
         })
+    }
+
+    private fun benchControls(): LinearLayout = stack().apply {
+        val bench = axis.benchSupport
+        if (bench == null) {
+            val current = axis.supportRef?.takeUnless { it.isFree }
+            val label = if (current == null) "指定后排助战" else "将 ${current.pos} 号位助战移至后排"
+            append(compactButton(label) {
+                rememberName()
+                pickBenchPosition { pos ->
+                    if (current == null) {
+                        chooseServant("候补 ${pos - 3} 选助战") { setBenchSupport(axis, pos, it, servants) }
+                    } else {
+                        // 选好真实首发后再一起提交，取消任一弹窗都不会丢掉原来的助战要求。
+                        chooseServant("选择 ${current.pos} 号位的首发从者") {
+                            setServant(moveSupportToBench(axis, pos), current.pos, it, servants)
+                        }
+                    }
+                }
+            })
+            return@apply
+        }
+
+        background = surface(Ink.page, 12, Ink.border)
+        setPadding(px(9), px(6), px(9), px(9))
+        val slot = bench.pos - 3
+        append(row().apply {
+            flex(caption("后排助战", 15, bold = true))
+            addView(compactButton("候补 $slot · 编队 ${bench.pos}") {
+                rememberName()
+                pickBenchPosition { pos ->
+                    axis = moveSupportToBench(axis, pos)
+                    render()
+                }
+            })
+            addView(compactButton("清除") {
+                rememberName()
+                axis = clearBenchSupport(axis)
+                render()
+            })
+        })
+        append(row().apply {
+            flex(caption("${bench.label}（${classLabel(bench)}）", 14, Ink.blue, true))
+            val options = servantOptions(bench.label, servants)
+            if (options.size > 1) addView(compactButton(getString(R.string.axis_pick_class)) { pickClass(bench, options) })
+            addView(compactButton(getString(R.string.axis_pick_servant)) {
+                rememberName()
+                chooseServant("候补 $slot 选助战") { setServant(axis, bench.pos, it, servants) }
+            })
+        })
+        val swap = axis.turns.asSequence().flatMap { it.actions }.filterIsInstance<AxisAction.OrderChange>()
+            .firstOrNull { it.bench == slot }
+        val hint = if (swap == null) {
+            "当前没有换入该位置的动作，需要上场时请设置「换人」。"
+        } else {
+            "换入后，技能和选卡仍填 ${swap.field} 号位。"
+        }
+        append(caption("请在游戏中把助战放在候补 $slot。$hint", 12, Ink.secondary), 3)
+    }
+
+    private fun pickBenchPosition(onPick: (Int) -> Unit) {
+        val labels = (4..6).map { "候补 ${it - 3}（编队第 $it 位）" }
+        AlertDialog.Builder(this)
+            .setTitle("助战在游戏中的位置")
+            .setItems(labels.toTypedArray()) { _, i -> onPick(i + 4) }
+            .setNegativeButton("取消", null)
+            .show()
     }
 
     /**
@@ -519,6 +591,13 @@ class AxisEditActivity : Activity() {
     }
 
     private fun pickServant(pos: Int) {
+        rememberName()
+        chooseServant("位 $pos 选从者", onFree = { clearServant(axis, pos) }) {
+            setServant(axis, pos, it, servants)
+        }
+    }
+
+    private fun chooseServant(title: String, onFree: (() -> Axis)? = null, onPick: (ServantEntry) -> Axis) {
         val input = EditText(this).apply { hint = "搜名字或别名，如：杀狐 / 盾娘 / 所长" }
         val list = android.widget.ListView(this)
         var shown: List<ServantEntry> = emptyList()
@@ -533,21 +612,23 @@ class AxisEditActivity : Activity() {
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
         })
         refresh()
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("位 $pos 选从者")
+        val builder = AlertDialog.Builder(this)
+            .setTitle(title)
             .setView(LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(input)
                 addView(list)
             })
             .setNegativeButton("取消", null)
-            .setNeutralButton(getString(R.string.axis_free_slot)) { _, _ ->
-                axis = clearServant(axis, pos)
+        if (onFree != null) {
+            builder.setNeutralButton(getString(R.string.axis_free_slot)) { _, _ ->
+                axis = onFree()
                 render()
             }
-            .create()
+        }
+        val dialog = builder.create()
         list.setOnItemClickListener { _, _, position, _ ->
-            axis = setServant(axis, pos, shown[position], servants)
+            axis = onPick(shown[position])
             dialog.dismiss()
             render()
         }

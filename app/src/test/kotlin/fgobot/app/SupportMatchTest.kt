@@ -23,6 +23,21 @@ class SupportMatchTest {
     )
 
     @Test
+    fun `首发无人借用时仍按后排助战筛选冠位等级和宝具`() {
+        val axis = setBenchSupport(newAxis("后排换入"), 4, byId.getValue(453), all)
+        val strict = setSupportGrand(setSupportMinimum(axis, 4, 120, 5), 4, true)
+        assertTrue(strict.servants.none { it.support })
+        val t = resolveSupportTarget(checkNotNull(strict.supportRef), all) as SupportTarget.Ok
+        val hit = EntryReading(index.candidatesOf("河上彦斋"), ServantClass.ASSASSIN, 5,
+            npc = false, level = 120, np = 5, grand = true)
+        assertTrue(isSupportHit(hit, t, byId))
+        assertFalse(isSupportHit(hit.copy(grand = false), t, byId))
+        assertFalse(isSupportHit(hit.copy(level = 119), t, byId))
+        assertFalse(isSupportHit(hit.copy(np = 4), t, byId))
+        assertFalse(isSupportHit(hit.copy(candidates = emptySet()), t, byId))
+    }
+
+    @Test
     fun `雨之魔女缺字实拍命中水摩根且保留助战要求`() {
         val t = resolveSupportTarget(
             ServantRef(2, "雨之魔女梣", ServantClass.CASTER, support = true, minLevel = 120, minNp = 5, grand = true),

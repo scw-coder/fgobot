@@ -1,10 +1,12 @@
 package fgobot.script
 
+import fgobot.vision.EssenceSlot
 import fgobot.vision.ServantClass
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -415,6 +417,8 @@ class AxisParserTest {
         val parsed = AxisParser.parse(old)
         val out = AxisParser.serialize(parsed)
         assertEquals(parsed, AxisParser.parse(out))
+        assertNull(parsed.supportRef)
+        assertFalse(out.contains("benchSupport"))
         assertFalse("老轴序列化不该多出 support：$out", out.contains("support"))
         assertFalse("老轴序列化不该多出 cls：$out", out.contains("cls"))
         assertFalse("老轴序列化不该多出 rarity：$out", out.contains("rarity"))
@@ -442,7 +446,10 @@ class AxisParserTest {
         assertEquals(ServantRef(1, "a", cls = ServantClass.CASTER, rarity = 5, support = true), axis.servants[0])
         assertEquals(ServantRef(2, "b"), axis.servants[1])
         assertEquals(ServantRef(3, "c", rarity = 0), axis.servants[2])
+        assertEquals(axis.servants[0], axis.supportRef)
         val out = AxisParser.serialize(axis)
+        assertFalse(out.contains("benchSupport"))
+        assertFalse(out.contains("supportRef"))
         assertTrue("职介按枚举名序列化：$out", out.contains("\"cls\":\"CASTER\""))
         assertEquals(axis, AxisParser.parse(out))
     }
@@ -456,6 +463,46 @@ class AxisParserTest {
         )
         val e = assertThrows(AxisFormatException::class.java) { AxisParser.parse(twoSupportsJson) }
         assertTrue("报错要说明助战至多一位：${e.message}", e.message!!.contains("support 至多一位，实际 2 位"))
+    }
+
+    @Test
+    fun `后排助战不占用首发位置也不要求换人动作`() {
+        val original = AxisParser.parse(referenceJson())
+        for (pos in 4..6) {
+            val support = ServantRef(pos, "太公望", ServantClass.RIDER, support = true)
+            val text = AxisParser.serialize(original.copy(benchSupport = support))
+            assertFalse(text.contains("supportRef"))
+            val parsed = AxisParser.parse(text)
+            assertEquals(support, parsed.supportRef)
+            assertEquals(original, parsed.copy(benchSupport = null))
+        }
+    }
+
+    @Test
+    fun `前排和后排助战互斥`() {
+        val original = AxisParser.parse(referenceJson())
+        val axis = original.copy(
+            servants = original.servants.map { it.copy(support = it.pos == 3) },
+            benchSupport = ServantRef(4, "太公望", support = true),
+        )
+        assertRejected(AxisParser.serialize(axis), "前排和后排不能同时指定助战")
+    }
+
+    @Test
+    fun `后排助战须有合法编队位置名字助战标记和筛选条件`() {
+        val original = AxisParser.parse(referenceJson())
+        val support = ServantRef(4, "太公望", support = true)
+        fun rejected(ref: ServantRef, message: String) =
+            assertRejected(AxisParser.serialize(original.copy(benchSupport = ref)), message)
+
+        rejected(support.copy(pos = 3), "benchSupport: pos 必须在 4..6")
+        rejected(support.copy(pos = 7), "benchSupport: pos 必须在 4..6")
+        rejected(support.copy(label = "  "), "后排助战名字不能为空")
+        rejected(support.copy(support = false), "support = true")
+        rejected(support.copy(rarity = 6), "benchSupport: rarity 必须在 0..5")
+        rejected(support.copy(minLevel = 121), "minLevel 必须在 1..120")
+        rejected(support.copy(minNp = 0), "minNp 必须在 1..5")
+        rejected(support.copy(essences = mapOf(EssenceSlot.MAIN to setOf("无效"))), "概念礼装模板无效")
     }
 
     @Test

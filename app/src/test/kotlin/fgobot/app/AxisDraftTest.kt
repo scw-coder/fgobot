@@ -7,12 +7,14 @@ import fgobot.script.PickRule
 import fgobot.script.PickType
 import fgobot.script.ServantRef
 import fgobot.script.TurnSpec
+import fgobot.vision.EssenceSlot
 import fgobot.vision.ServantClass
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -662,6 +664,82 @@ class AxisDraftTest {
         assertEquals(listOf(false, false, false), a.servants.map { it.support })
         assertValid(a)
         assertTrue(runCatching { setSupport(a, 4, true) }.exceptionOrNull() is IllegalArgumentException)
+    }
+
+    private val essences by lazy {
+        val templates = File("src/main/assets/support-essences.tsv").useLines { lines ->
+            parseEssenceCatalog(lines.take(2)).map { it.template }.toSet()
+        }
+        mapOf(EssenceSlot.MAIN to templates)
+    }
+
+    @Test
+    fun `移至后排带走全部助战条件且保留首发信息和连招`() {
+        val original = addSkillAction(setServant(newAxis("t"), 2, entry(457), all), 0, skill(2, 1))
+        var a = setSupport(original, 2, true)
+        a = setSupportMinimum(a, 2, 100, 3)
+        a = setSupportGrand(a, 2, true)
+        a = setSupportEssences(a, 2, essences)
+        val support = at(a, 2)
+
+        for (pos in 4..6) {
+            a = moveSupportToBench(a, pos)
+            assertEquals(original.copy(benchSupport = support.copy(pos = pos)), a)
+            assertEquals(support.copy(pos = pos), a.supportRef)
+            assertEquals(a, AxisParser.parse(AxisParser.serialize(a)))
+        }
+        assertEquals(original, clearBenchSupport(a))
+    }
+
+    @Test
+    fun `后排选人取消前排助战 再勾前排清掉后排`() {
+        val original = setServant(newAxis("t"), 3, entry(331), all)
+        val front = setSupportGrand(setSupport(original, 3, true), 3, true)
+        val bench = setBenchSupport(front, 5, entry(457), all)
+        val ref = ServantRef(5, "伊丽莎白·巴托里", ServantClass.LANCER, 5, support = true)
+        assertEquals(original.copy(benchSupport = ref), bench)
+        assertEquals(bench, setSupport(bench, 3, false))
+        assertEquals(setSupport(original, 3, true), setSupport(bench, 3, true))
+        assertEquals(original, clearServant(bench, 5))
+        assertEquals(front, clearBenchSupport(front))
+    }
+
+    @Test
+    fun `后排可改全部筛选条件 换人和换位时保留`() {
+        val original = newAxis("t")
+        var a = setBenchSupport(original, 4, entry(457), all)
+        a = setSupportMinimum(a, 4, 120, 5)
+        a = setSupportGrand(a, 4, true)
+        a = setSupportEssences(a, 4, essences)
+        a = setServant(a, 4, entry(331), all)
+        val ref = ServantRef(4, "太公望", ServantClass.RIDER, support = true,
+            minLevel = 120, minNp = 5, grand = true, essences = essences)
+        assertEquals(ref, a.benchSupport)
+        a = setBenchSupport(a, 6, entry(18), all)
+        assertEquals(ref.copy(pos = 6, label = "伊丽莎白·巴托里", cls = ServantClass.LANCER, rarity = 4), a.supportRef)
+        assertEquals(original, clearBenchSupport(a))
+        assertThrows(IllegalArgumentException::class.java) { setSupportGrand(a, 4, false) }
+    }
+
+    @Test
+    fun `后排助战只补全唯一职介`() {
+        val ref = ServantRef(4, "太公望", support = true, minNp = 2)
+        val a = newAxis("t").copy(benchSupport = ref)
+        assertEquals(ref.copy(cls = ServantClass.RIDER), autofillServants(a, all).benchSupport)
+        val ambiguous = a.copy(benchSupport = ref.copy(label = "阿尔托莉雅·卡斯特"))
+        assertEquals(ambiguous, autofillServants(ambiguous, all))
+    }
+
+    @Test
+    fun `后排必须有助战名字且位置必须为四至六`() {
+        val a = newAxis("t")
+        assertThrows(IllegalArgumentException::class.java) { moveSupportToBench(a, 4) }
+        assertThrows(IllegalArgumentException::class.java) { moveSupportToBench(setSupport(a, 1, true), 4) }
+        val bench = setBenchSupport(a, 4, entry(331), all)
+        for (pos in listOf(3, 7)) {
+            assertThrows(IllegalArgumentException::class.java) { setBenchSupport(a, pos, entry(331), all) }
+            assertThrows(IllegalArgumentException::class.java) { moveSupportToBench(bench, pos) }
+        }
     }
 
     // ---- 决定 12：助战的最低等级 / 宝具 ----

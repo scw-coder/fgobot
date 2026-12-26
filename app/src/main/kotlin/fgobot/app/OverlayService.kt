@@ -33,7 +33,6 @@ import fgobot.vision.Apple
 import fgobot.vision.Frame
 import fgobot.vision.NameMatcher
 import fgobot.vision.Scene
-import fgobot.vision.ocr.RecResult
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -124,6 +123,14 @@ class OverlayService : Service() {
                     frame.pixels, frame.width, frame.height, android.graphics.Bitmap.Config.ARGB_8888,
                 )
                 ocr.readText(bmp)
+            },
+            fallbackFactory = {
+                try {
+                    RapidOcr(this@OverlayService)
+                } catch (e: Exception) {
+                    Log.w(TAG, "无法初始化阵容补读", e)
+                    null
+                }
             },
         )
     }
@@ -574,14 +581,12 @@ class OverlayService : Service() {
         val servantsTsv = openGameResource(SERVANTS_ASSET).bufferedReader().use { it.readText() }
         val displayNamesTsv = openGameResource(DISPLAY_NAMES_ASSET).bufferedReader().use { it.readText() }
         val servants = parseServantIndex(servantsTsv)
-        val target = when (val ref = axis.servants.firstOrNull { it.support }) {
+        val target = when (val t = axis.supportRef?.let { resolveSupportTarget(it, servants) }) {
             null -> null
-            else -> when (val t = resolveSupportTarget(ref, servants)) {
-                is SupportTarget.Ok -> t
-                is SupportTarget.Refused -> {
-                    toast(t.message)
-                    return
-                }
+            is SupportTarget.Ok -> t
+            is SupportTarget.Refused -> {
+                toast(t.message)
+                return
             }
         }
 
@@ -599,13 +604,7 @@ class OverlayService : Service() {
             config = config,
             target = target,
             // 在会话线程上建（要读 10 MB 模型），会话结束由它关掉（裁定 R33）。
-            ocrFactory = {
-                val ocr = RapidOcr(this@OverlayService)
-                object : NameOcr {
-                    override fun read(crop: Frame): RecResult? = ocr.read(crop)
-                    override fun close() = ocr.close()
-                }
-            },
+            ocrFactory = { RapidOcr(this@OverlayService) },
             index = DisplayNameIndex(servantsTsv, displayNamesTsv),
             servants = servants,
             lineupCheck = lineupCheck(),

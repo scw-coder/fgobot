@@ -14,9 +14,15 @@ import kotlinx.serialization.json.JsonTransformingSerializer
 @Serializable
 data class Axis(
     val name: String,
+    /** 开战时实际在场的三位。 */
     val servants: List<ServantRef>,
     val turns: List<TurnSpec>,
-)
+    /** 后排助战的编队位置 4..6 分别对应换人动作的候补 1..3，不参与首发核对。 */
+    val benchSupport: ServantRef? = null,
+) {
+    /** 连续出击要找的助战。前后排合计至多一位，不指定时为 null。 */
+    val supportRef: ServantRef? get() = benchSupport ?: servants.singleOrNull { it.support }
+}
 
 @Serializable
 data class ServantRef(

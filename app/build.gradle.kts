@@ -28,8 +28,8 @@ android {
         applicationId = "fgobot.app"
         minSdk = 30
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.3.3"
+        versionCode = 9
+        versionName = "0.3.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "BUILD_ID", "\"$buildIdentifier\"")

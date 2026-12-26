@@ -19,6 +19,21 @@ class DisplayNameIndexTest {
     }
 
     @Test
+    fun `队伍栏的终结的伊丽莎白和尼禄新娘各自唯一命中`() {
+        for (name in listOf("终结的伊丽莎白", "终结的伊丽莎自")) {
+            assertEquals("终结的伊丽莎白", index.officialNameOf(name))
+            assertEquals(setOf(458), index.candidatesOf(name))
+        }
+        for (name in listOf("尼禄·新娘", ")尼禄。新娘", ")尼禄·新娘", "尼禄,新娘", "90尼禄新娘")) {
+            assertEquals("尼禄·克劳狄乌斯〔新娘〕", index.officialNameOf(name))
+            assertEquals(setOf(90), index.candidatesOf(name))
+        }
+        assertEquals(setOf(5, 175), index.candidatesOf("尼禄"))
+        assertNull(index.officialNameOf("伊丽莎白"))
+        assertNull(index.officialNameOf("终结的伊丽莎"))
+    }
+
+    @Test
     fun `别名命中并解析为正式名`() {
         // servants.tsv 里「丹驹」是「赤兔马」的别名
         assertEquals("赤兔马", index.officialNameOf("丹驹"))

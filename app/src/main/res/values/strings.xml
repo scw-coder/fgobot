@@ -28,7 +28,7 @@
     <string name="axis_set_current">设为当前</string>
     <string name="axis_edit">编辑</string>
     <string name="axis_backup">备份</string>
-    <string name="axis_label_note">从者名字现在参与开打前的阵容核对，必须是 servants.tsv 里的正式名——用编辑器的「选从者」选择器填就对了。写错或留空会在开打前停机。</string>
+    <string name="axis_label_note">开战前核对首发三人。借用后排从者时，请在编辑轴时指定后排助战，并在游戏中安排好候补位置。</string>
     <!-- CC BY-NC-SA 4.0 要求 App 内有一处可见署名，见 assets/servants.tsv 文件头。 -->
     <string name="data_attribution">从者名录来自 Mooncell（fgo.wiki，CC BY-NC-SA 4.0），职阶、星级及礼装数据来自 Atlas Academy。</string>
 

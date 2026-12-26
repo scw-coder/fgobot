@@ -15,7 +15,7 @@ import fgobot.vision.ocr.onnxMetadata
 import fgobot.vision.ocr.recCharset
 import java.nio.FloatBuffer
 
-class RapidOcr(context: Context) : AutoCloseable {
+class RapidOcr(context: Context) : NameOcr {
 
     private val timed: TimedRecognizer
 
@@ -54,7 +54,9 @@ class RapidOcr(context: Context) : AutoCloseable {
      * 调用线程被打断时恢复中断标志并抛 [InterruptedException]（停循环靠它）。
      */
     @Throws(InterruptedException::class)
-    fun read(crop: Frame, timeoutMs: Long = 2000): RecResult? = timed.read(crop, timeoutMs)
+    override fun read(crop: Frame): RecResult? = read(crop, 2000)
+
+    fun read(crop: Frame, timeoutMs: Long): RecResult? = timed.read(crop, timeoutMs)
 
     /** 关会话与工作线程；会话排在进行中的推理之后关闭。 */
     override fun close() = timed.close()

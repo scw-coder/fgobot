@@ -155,23 +155,27 @@ fun setServantLabel(axis: Axis, pos: Int, label: String): Axis = updateServant(a
  * 新名字配旧职介去找人。助战标记照留——它跟着「位」走，不跟着人走。
  */
 fun setServant(axis: Axis, pos: Int, e: ServantEntry, all: List<ServantEntry>): Axis =
-    updateServant(axis, pos) {
-        it.copy(label = e.cn, cls = e.cls, rarity = if (rarityNeeded(e, all)) e.rarity else null)
-    }
+    updateServant(axis, pos) { it.withEntry(e, all) }
+
+private fun ServantRef.withEntry(e: ServantEntry, all: List<ServantEntry>): ServantRef =
+    copy(label = e.cn, cls = e.cls, rarity = if (rarityNeeded(e, all)) e.rarity else null)
 
 /**
  * 把 [pos] 位改回「任意（不参与）」：名字留空（`ServantRef.isFree`），职介、星级、助战、下限一并清掉——
  * 留空的位置不去助战列表里找人，留着这些只会让开跑前的检查报「不能标助战」。
  */
 fun clearServant(axis: Axis, pos: Int): Axis =
-    updateServant(axis, pos) { ServantRef(it.pos, "") }
+    if (axis.benchSupport?.pos == pos) clearBenchSupport(axis)
+    else updateServant(axis, pos) { ServantRef(it.pos, "") }
 
-fun autofillServants(axis: Axis, all: List<ServantEntry>): Axis =
-    requireValid(axis.copy(servants = axis.servants.map { s ->
-        val only = if (s.cls == null) servantOptions(s.label, all).singleOrNull() else null
-        if (only == null) s
-        else s.copy(cls = only.cls, rarity = s.rarity ?: if (rarityNeeded(only, all)) only.rarity else null)
-    }))
+fun autofillServants(axis: Axis, all: List<ServantEntry>): Axis {
+    fun fill(s: ServantRef): ServantRef {
+        if (s.cls != null) return s
+        val only = servantOptions(s.label, all).singleOrNull() ?: return s
+        return s.copy(cls = only.cls, rarity = s.rarity ?: if (rarityNeeded(only, all)) only.rarity else null)
+    }
+    return requireValid(axis.copy(servants = axis.servants.map(::fill), benchSupport = axis.benchSupport?.let(::fill)))
+}
 
 /**
  * 名字 [label] 下可选的「职介[+星级]」，每种一个代表（id 最小的那位），按 id 升序。
@@ -191,14 +195,35 @@ fun servantOptions(label: String, all: List<ServantEntry>): List<ServantEntry> {
  */
 fun setSupport(axis: Axis, pos: Int, on: Boolean): Axis {
     require(axis.servants.any { it.pos == pos }) { "没有 pos=$pos 的从者" }
-    return requireValid(axis.copy(servants = axis.servants.map {
+    val servants = axis.servants.map {
         when {
             it.pos == pos && on -> it.copy(support = true)
-            it.pos == pos || on -> it.copy(support = false, minLevel = null, minNp = null, grand = false, essences = emptyMap())
+            it.pos == pos || on -> it.withoutSupport()
             else -> it
         }
-    }))
+    }
+    return requireValid(axis.copy(servants = servants, benchSupport = if (on) null else axis.benchSupport))
 }
+
+private fun ServantRef.withoutSupport(): ServantRef =
+    if (!support) this else copy(support = false, minLevel = null, minNp = null, grand = false, essences = emptyMap())
+
+/** 后排只记录借来的那位。改人或换到另一个后排位置时，沿用已设的后排筛选条件。 */
+fun setBenchSupport(axis: Axis, pos: Int, e: ServantEntry, all: List<ServantEntry>): Axis {
+    val ref = axis.benchSupport?.copy(pos = pos) ?: ServantRef(pos, e.cn, support = true)
+    return placeOnBench(axis, ref.withEntry(e, all))
+}
+
+/** 把助战和全部筛选条件移至编队 4..6 号位，保留原前排的姓名、职介和星级。 */
+fun moveSupportToBench(axis: Axis, pos: Int): Axis {
+    val ref = requireNotNull(axis.supportRef) { "未选择助战" }
+    return placeOnBench(axis, ref.copy(pos = pos))
+}
+
+private fun placeOnBench(axis: Axis, ref: ServantRef): Axis =
+    requireValid(axis.copy(servants = axis.servants.map { it.withoutSupport() }, benchSupport = ref))
+
+fun clearBenchSupport(axis: Axis): Axis = requireValid(axis.copy(benchSupport = null))
 
 /** 编辑器「等级」按钮的选项（决定 12）：`null` = 不限。 */
 val SUPPORT_MIN_LEVEL_CHOICES: List<Int?> = listOf(null, 60, 70, 80, 90, 100, 110, 120)
@@ -252,6 +277,8 @@ private fun requireValid(axis: Axis): Axis {
 }
 
 private fun updateServant(axis: Axis, pos: Int, change: (ServantRef) -> ServantRef): Axis {
+    val bench = axis.benchSupport
+    if (bench?.pos == pos) return requireValid(axis.copy(benchSupport = change(bench)))
     require(axis.servants.any { it.pos == pos }) { "没有 pos=$pos 的从者" }
     return requireValid(axis.copy(servants = axis.servants.map { if (it.pos == pos) change(it) else it }))
 }

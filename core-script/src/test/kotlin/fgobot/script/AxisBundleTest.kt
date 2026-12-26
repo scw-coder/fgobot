@@ -1,5 +1,8 @@
 package fgobot.script
 
+import fgobot.vision.EssenceSlot
+import fgobot.vision.ServantClass
+import fgobot.vision.SupportEssenceReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -22,6 +25,23 @@ class AxisBundleTest {
         val axes = listOf(sample("甲"), sample("乙"), sample("丙"))
         val text = AxisBundle.serialize(axes, exportedAt = "2026-08-30T22:10:00")
         assertEquals(axes, AxisBundle.parse(text))
+    }
+
+    @Test
+    fun `旧轴与后排助战轴可一起备份且保留所有筛选条件`() {
+        val pixels = SupportEssenceReader.WIDTH * SupportEssenceReader.HEIGHT
+        // 每个 Base64 四字符组恰好编码一个 RGB 像素。
+        val support = ServantRef(
+            pos = 5, label = "太公望", cls = ServantClass.RIDER, rarity = 5, support = true,
+            minLevel = 120, minNp = 5, grand = true,
+            essences = mapOf(
+                EssenceSlot.MAIN to setOf("/wAA".repeat(pixels), "AP8A".repeat(pixels)),
+                EssenceSlot.BOND to setOf("AAD/".repeat(pixels)),
+            ),
+        )
+        val axes = listOf(sample("甲"), sample("乙").copy(benchSupport = support))
+        assertEquals(axes, AxisBundle.parse(AxisBundle.serialize(axes, exportedAt = "test")))
+        assertEquals(listOf(axes.last()), AxisBundle.parse(AxisParser.serialize(axes.last())))
     }
 
     /** 导出的时间戳要能被人一眼看到——文件被翻出来时，第一个问题就是「这是哪天的」。 */

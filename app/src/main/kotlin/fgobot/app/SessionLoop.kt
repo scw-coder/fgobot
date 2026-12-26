@@ -36,7 +36,7 @@ import kotlin.concurrent.thread
 fun shouldUseSession(runs: Int): Boolean = runs > 1
 
 /**
- * 助战列表上的文字识别（生产是 [RapidOcr]，`OverlayService` 包一层）。一个会话一个实例、会话结束关掉（裁定 R33）。
+ * 助战列表及首发名字补读的文字识别（生产是 [RapidOcr]）。各自在使用结束时关闭。
  * 名字框只用 [RecResult.text]；等级两行要比 [RecResult.score]（`SupportLevelReader.pickLevel`，裁定 R62）。
  */
 interface NameOcr : AutoCloseable {
