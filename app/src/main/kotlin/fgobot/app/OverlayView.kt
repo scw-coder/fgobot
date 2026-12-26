@@ -9,7 +9,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.roundToInt
@@ -23,62 +22,14 @@ class OverlayView(
 
     /** 由 `OverlayService` 接线。为 null 时按钮点了没反应（服务还没准备好）。 */
     var onStartBattle: (() -> Unit)? = null
+    var onStartLevelUp: ((autoAscend: Boolean) -> Unit)? = null
+    /** 停止当前任务，跑轴和从者升级共用。 */
     var onStopBattle: (() -> Unit)? = null
     var onOpenApp: (() -> Unit)? = null
     var onSwitchAxis: (() -> Unit)? = null
 
-    private val statusText = TextView(context).apply {
-        setTextColor(Ink.navy)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-        maxWidth = dp(296)
-        text = "待机"
-    }
-
-    private fun panelButton(text: String, onClick: () -> Unit) = Button(context).apply {
-        this.text = text
-        styleAction(Ink.sky, Ink.blue, 11, 44, 10)
-        maxLines = 1
-        setOnClickListener { onClick() }
-    }
-
-    private val startButton = panelButton(context.getString(R.string.start_battle)) {
-        onStartBattle?.invoke()
-    }
-
-    private val stopButton = panelButton(context.getString(R.string.stop_battle)) {
-        onStopBattle?.invoke()
-    }
-
-    /**
-     * 当前轴名。**单独一个 TextView，不拼进 [statusText]**——理由和 [buildText] 一样：
-     * 状态那一行每帧都被 [setStatus] 整体覆写，拼进去会被冲掉。
-     */
-    private val axisText = TextView(context).apply {
-        setTextColor(Ink.blue)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-        maxWidth = dp(296)
-        maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        text = "当前轴：（未知）"
-    }
-
-    private val switchAxisButton = panelButton(context.getString(R.string.switch_axis)) {
-        onSwitchAxis?.invoke()
-    }
-
-    private val openAppButton = panelButton(context.getString(R.string.open_app)) {
-        onOpenApp?.invoke()
-    }
-
-    private val buildText = TextView(context).apply {
-        setTextColor(Ink.secondary)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f)
-        text = "构建 ${BuildConfig.BUILD_ID} ${BuildConfig.BUILD_TIME}"
-    }
-
-    private val collapseButton = panelButton(context.getString(R.string.collapse)) {
-        setExpanded(false)
-    }
+    private var status = "待机"
+    private val panel = OverlayPanel(this)
 
     private val dotText = TextView(context).apply {
         setTextColor(Color.WHITE)
@@ -128,9 +79,7 @@ class OverlayView(
 
     private fun updateColors() {
         val accent = if (alerted) Ink.red else Ink.blue
-        panel.background = context.surface(if (alerted) Ink.blush else 0xfaf8fbff.toInt(), 16,
-            if (alerted) Ink.red else Ink.border)
-        statusText.setTextColor(if (alerted) Ink.red else Ink.navy)
+        panel.setAlert(alerted)
         val oval = dot.background as GradientDrawable
         oval.setColor(accent)
         oval.setStroke(dp(2), if (alerted) Color.WHITE else Ink.gold)
@@ -140,34 +89,9 @@ class OverlayView(
         }
     }
 
-    /** 展开态：拖动文字区可移动面板，警报与正常状态保留相同布局。 */
-    private val panel = LinearLayout(context).apply {
-        orientation = VERTICAL
-        isBaselineAligned = false
-        val pad = dp(8)
-        setPadding(pad, pad, pad, pad)
-        addView(statusText)
-        addView(axisText)
-        addView(buildText)
-        // 按钮并排，省高度：面板压在游戏画面上，越矮越不挡事。
-        addView(
-            LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                setPadding(0, dp(5), 0, 0)
-                startButton.styleAction(Ink.blue, Color.WHITE, 11, 44, 10)
-                stopButton.styleAction(Ink.blush, Ink.red, 11, 44, 10)
-                listOf(startButton, stopButton, switchAxisButton, openAppButton, collapseButton)
-                    .forEachIndexed { i, button ->
-                        addView(button, LayoutParams(dp(if (i < 2) 62 else 47), dp(44)).apply {
-                            if (i > 0) marginStart = dp(4)
-                        })
-                    }
-            }
-        )
-    }
-
     private var expanded = false
     private var alerted = false
+    private var leveling = false
     private var axisName = "（未知）"
 
     private var downX = 0f
@@ -199,6 +123,7 @@ class OverlayView(
     @SuppressLint("RtlHardcoded") // 拖动坐标始终是物理左、右边缘。
     fun setExpanded(expand: Boolean) {
         expanded = expand
+        if (!expand) panel.resetPage()
         dot.visibility = if (!expand && dock == null) VISIBLE else GONE
         handle.visibility = if (!expand && dock != null) VISIBLE else GONE
         panel.visibility = if (expand) VISIBLE else GONE
@@ -225,13 +150,24 @@ class OverlayView(
             camera.top, camera.bottom, dp(6))
     }
 
-    fun setStatus(text: String) {
-        statusText.text = text
+    fun setStatus(text: String, summary: String = text.substringBefore('\n')) {
+        status = text
+        panel.setStatus(text, summary)
     }
 
-    /** 圆点上滚动的文字：正常时是轴名，出错时是停机报告首行——收起态唯一的信息通道。 */
+    /** 任务结束后观察循环处于暂停状态，允许从报告页恢复。 */
+    fun setResult(text: String) {
+        status = text
+        panel.setStatus(text, result = true)
+    }
+
+    /** 圆点上滚动的文字：当前任务或停机报告首行。 */
     private fun refreshDotText() {
-        val next = if (alerted) statusText.text else axisName
+        val next = when {
+            alerted -> status
+            leveling -> "升级中"
+            else -> axisName
+        }
         if (dotText.text == next) return
         dotText.text = next
         // 换了内容就从头来，否则新文字会接着旧文字的偏移量，看着像跳了一下。
@@ -246,16 +182,17 @@ class OverlayView(
     }
 
     /**
-     * 显示当前轴名。
+     * 显示当前轴名，按任务状态切换按钮。
      *
      * @param canSwitch 为 false 时禁用「切轴」按钮。跑轴期间不许切——换轴不会影响
      *   已经在跑的那一局（`Axis` 在 `startBattle` 时就取走了），但面板上的名字会和
      *   实际在执行的轴对不上，那种误导比"少一个功能"糟得多。
+     * @param leveling 从者升级期间仅保留「停止升级」和「收起」可用。
      */
-    fun setAxis(name: String, canSwitch: Boolean) {
+    fun setAxis(name: String, canSwitch: Boolean, leveling: Boolean = false) {
         axisName = name
-        axisText.text = "当前轴：$name"
-        switchAxisButton.isEnabled = canSwitch
+        this.leveling = leveling
+        panel.setAxis(name, idle = canSwitch, upgrading = leveling)
         refreshDotText()
     }
 
@@ -265,7 +202,10 @@ class OverlayView(
             updateColors()
         }
         refreshDotText()
-        if (on) setExpanded(true)
+        if (on) {
+            panel.resetPage()
+            setExpanded(true)
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -347,7 +287,6 @@ class OverlayView(
 
     private companion object {
         val BG_NORMAL = Ink.blue
-
         /**
          * 收起态那个圆的直径（dp）。它是跑轴期间唯一常驻在游戏画面上的东西，
          * 所以越小越好；60dp 约合本机 158px，而最近的判据 `POPUP_PROBE`

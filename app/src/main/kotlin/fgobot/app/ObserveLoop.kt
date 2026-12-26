@@ -3,6 +3,8 @@ package fgobot.app
 import android.util.Log
 import fgobot.vision.BattleState
 import fgobot.vision.DefaultVision
+import fgobot.vision.LevelUpDetector
+import fgobot.vision.LevelUpScene
 import fgobot.vision.Scene
 import fgobot.vision.Vision
 import fgobot.vision.readForDebug
@@ -40,6 +42,7 @@ class ObserveLoop(
     private val onError: (String) -> Unit,
 
     private val timing: Boolean = false,
+    private val onLevelUp: ((LevelUpScene) -> Unit)? = null,
 ) {
 
     private val lifecycle = Any()
@@ -90,6 +93,18 @@ class ObserveLoop(
                     if (frame == null) {
                         Thread.sleep(SamplingCadence.IDLE_MS)
                         continue
+                    }
+                    // 只读展示和执行用同一套强化判据，不将强化场景送入战斗引擎。
+                    if (onLevelUp != null) {
+                        val level = LevelUpDetector.detect(frame)
+                        if (!active.get()) break
+                        if (level != LevelUpScene.UNKNOWN) {
+                            onLevelUp.invoke(level)
+                            unknownGate.reset()
+                            unknownReported = false
+                            Thread.sleep(SamplingCadence.IDLE_MS)
+                            continue
+                        }
                     }
                     val state = vision.readForDebug(frame)
                     if (!active.get()) break

@@ -7,6 +7,68 @@ object Rois {
     const val REFERENCE_WIDTH = 2376
     const val REFERENCE_HEIGHT = 1080
 
+    val SERVANT_LEVEL = PixelRect(882, 650, 236, 60)
+    val LEVEL_BUTTON_FACE = PixelRect(1950, 942, 50, 40)
+    val LEVEL_ENHANCE_SEARCH = PixelRect(2007, 924, 141, 75)
+    val LEVEL_SLOT = PixelRect(833, 277, 90, 90)
+    val LEVEL_HALO = listOf(140, 1760).flatMap { x ->
+        listOf(0, 630).map { y -> PixelRect(x, y, 470, 280) }
+    }
+    val TAP_LEVEL_RECOMMEND = 1860 to 223
+    val TAP_LEVEL_EXECUTE = 1486 to 950
+    val TAP_LEVEL_ENHANCE = 2080 to 960
+    val TAP_LEVEL_CONFIRM = 1483 to 884
+    val TAP_LEVEL_SKIP = 1188 to 1005
+    val TAP_LEVEL_OVERFLOW = 1188 to 846
+    val TAP_LEVEL_ASCENSION = 1802 to 802
+    val TAP_BACK_TO_LEVEL = 1801 to 398
+    val ASCENSION_READY = PixelRect(894, 145, 237, 42)
+    val ASCENSION_QUESTION = PixelRect(1163, 741, 226, 50)
+    val ASCENSION_DECIDE_FACE = PixelRect(1340, 861, 70, 50)
+    val LEVEL_QP = PixelRect(1550, 908, 300, 42)
+    val ASCENSION_SPEECH = PixelRect(1860, 820, 170, 140)
+    val ASCENSION_SPEECH_EDGE = PixelRect(2130, 835, 120, 98)
+    val ASCENSION_QUANTITIES = List(5) { PixelRect(927 + it * 266, 771, 126, 76) }
+
+    // 每个框对应 fgobot/templates/level_<枚举名小写>.tpl。
+    internal enum class LevelAnchor(val rect: PixelRect) {
+        PAGE(PixelRect(1892, 15, 173, 76)),
+        RECOMMEND(PixelRect(1810, 210, 103, 27)),
+        EMPTY(PixelRect(811, 149, 255, 39)),
+        FILLED(PixelRect(894, 149, 237, 42)),
+        ENHANCE(PixelRect(2011, 928, 133, 67)),
+        PREVIEW(PixelRect(1486, 658, 62, 46)),
+        DIALOG(PixelRect(1038, 82, 202, 55)),
+        EXPERIENCE(PixelRect(1314, 152, 231, 44)),
+        EXECUTE(PixelRect(1427, 918, 125, 58)),
+        NO_MATCH(PixelRect(797, 416, 198, 54)),
+        CHANGE_FILTER(PixelRect(1090, 470, 197, 49)),
+        CONFIRM(PixelRect(1090, 180, 197, 54)),
+        QUESTION(PixelRect(1163, 779, 226, 50)),
+        DECIDE(PixelRect(1428, 852, 121, 66)),
+        RESULT(PixelRect(833, 630, 189, 46)),
+        RESULT_STATS(PixelRect(1488, 816, 64, 95)),
+        OVERFLOW(PixelRect(1202, 164, 338, 50)),
+        UNUSED(PixelRect(1160, 213, 282, 54)),
+        LIMIT(PixelRect(1407, 318, 242, 145)),
+        ASCENSION(PixelRect(1894, 11, 237, 78)),
+        ASCENSION_ITEMS(PixelRect(844, 537, 238, 43)),
+        ZERO(PixelRect(1380, 706, 61, 35)),
+        OPEN_ASCENSION(PixelRect(1766, 780, 155, 48)),
+        ASCENSION_HINT(PixelRect(1685, 645, 235, 47)),
+        ASCENSION_TITLE(PixelRect(1090, 230, 196, 52)),
+        DUPLICATE(PixelRect(1027, 180, 325, 56)),
+        DUPLICATE_TEXT(PixelRect(930, 272, 392, 53)),
+        BACK_TO_LEVEL(PixelRect(1683, 373, 239, 48)),
+        BACK_HINT(PixelRect(812, 144, 366, 46)),
+        REWARD(PixelRect(1070, 726, 240, 45)),
+        TAP_SCREEN(PixelRect(1001, 979, 370, 57)),
+        UNLOCK(PixelRect(973, 773, 95, 60)),
+        UNLOCK_LEVEL(PixelRect(1234, 896, 67, 49)),
+        ASCENSION_BG(PixelRect(2108, 505, 166, 180)),
+        NEW_SKILL(PixelRect(1070, 486, 249, 47)),
+    }
+
     // ---- 场景锚点本体 ----
     /** 「攻击」按钮内圈（蓝色圆面 + 文字，不含外圈银色箭头环，避免箭头环外的战场背景混入模板）。 */
     val ANCHOR_ATTACK = Roi(0.844f, 0.767f, 0.052f, 0.115f)

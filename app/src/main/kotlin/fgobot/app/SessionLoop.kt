@@ -35,6 +35,11 @@ import kotlin.concurrent.thread
  */
 fun shouldUseSession(runs: Int): Boolean = runs > 1
 
+/** 独占截屏的后台会话。stop 仅请求退出，释放截屏须等待 onExit 回调。 */
+interface CaptureSession {
+    fun stop()
+}
+
 /**
  * 助战列表及首发名字补读的文字识别（生产是 [RapidOcr]）。各自在使用结束时关闭。
  * 名字框只用 [RecResult.text]；等级两行要比 [RecResult.score]（`SupportLevelReader.pickLevel`，裁定 R62）。
@@ -157,7 +162,7 @@ class SessionLoop(
      * 调用方（`OverlayService`）只在收到它之后才把 `session` 清空、恢复观察循环——[stop] 不等（裁定 R44b）。
      */
     private val onExit: () -> Unit = {},
-) {
+) : CaptureSession {
     private val byId = servants.associateBy { it.id }
     private val menu = MenuDetector()
     private val running = AtomicBoolean(false)
@@ -197,7 +202,7 @@ class SessionLoop(
      * （`InjectService.swipe` 的 KDoc）。会话线程若正卡在拖动第一笔（手指按着）里，按 R12 要等第一笔的结果再补派松手——
      * 主线程在这里 join 着，结果进不来：主线程干等满上限、注入的手指一直按在条目上（长按 → 从者详情）。
      */
-    fun stop() {
+    override fun stop() {
         running.set(false)
         worker?.interrupt()
         worker = null

@@ -31,6 +31,7 @@ import fgobot.script.SessionConfig
 import fgobot.script.freeSlotProblems
 import fgobot.vision.Apple
 import fgobot.vision.Frame
+import fgobot.vision.LevelUpScene
 import fgobot.vision.NameMatcher
 import fgobot.vision.Scene
 import java.io.File
@@ -71,8 +72,7 @@ class OverlayService : Service() {
     private var battle: BattleLoop? = null
 
     /**
-     * 连续出击的会话（子项目 A，局数 > 1 时）。与 [battle]、[loop] 三者**互斥**，理由同上：会话在自己的线程上
-     * 截屏，战斗那一段由它内部建的 [BattleLoop] 截。
+     * 连续出击或从者升级的会话。与 [battle]、[loop] 三者互斥，共用同一个截屏器。
      *
      * ### 停会话不在主线程上等（裁定 R44b）
      *
@@ -82,7 +82,7 @@ class OverlayService : Service() {
      * 「开始跑轴」「切轴」都不理，也就不会在旧会话还在截屏、还在点的时候再起一个。停之后要做的事
      * （恢复观察、停截屏、重建画布）排进 [afterSessionExit]，等退出后在主线程上做。
      */
-    private var session: SessionLoop? = null
+    private var session: CaptureSession? = null
 
     /** 会话线程退出后在主线程上要做的事，见 [session]。 */
     private val afterSessionExit = mutableListOf<() -> Unit>()
@@ -95,7 +95,7 @@ class OverlayService : Service() {
     }
 
     /** 会话线程已退出（它的 `onExit` 投递到主线程）。不是当前这个会话（已被 [releaseCapture] 丢下）就不管。 */
-    private fun onSessionExit(s: SessionLoop) {
+    private fun onSessionExit(s: CaptureSession) {
         if (session !== s) return
         session = null
         val actions = afterSessionExit.toList()
@@ -167,7 +167,18 @@ class OverlayService : Service() {
         }
     }
 
+    private var capturedContentVisible = true
     private val projectionCallback = object : MediaProjection.Callback() {
+        // 单应用投屏切到后台后，截屏里可能还留有游戏画面，但手势会落到别的应用上。
+        override fun onCapturedContentVisibilityChanged(isVisible: Boolean) {
+            capturedContentVisible = isVisible
+            if (!isVisible && session is LevelUpLoop) {
+                stopSessionThen {}
+                overlay?.setResult("游戏已不可见，已停止升级")
+                overlay?.setAlert(true)
+            }
+        }
+
         override fun onStop() {
             cancelManualStart()
             // 用户从系统通知/最近任务里主动撤销了投屏授权。projection 本身已经失效，
@@ -226,7 +237,7 @@ class OverlayService : Service() {
             captureHeight = height
             relayoutTried = false
             overlay?.setStatus(
-                if (battleWasRunning) "屏幕尺寸变为 ${width}x$height，已停止跑轴"
+                if (battleWasRunning) "屏幕尺寸变为 ${width}x$height，已停止执行"
                 else "截屏中 ${width}x$height"
             )
             overlay?.setAlert(battleWasRunning)
@@ -242,25 +253,26 @@ class OverlayService : Service() {
         if (capturer !== cap) return
         val battleWasRunning = running
         cancelManualStart()
-        if (relayoutTried) {
-            overlay?.setStatus("截屏画面异常（横竖切换后的残帧），请把手机横竖切换一次")
-            overlay?.setAlert(true)
-            return
-        }
-        relayoutTried = true
-        Log.w(TAG, "截到残帧，重排采集画布")
         loop?.stop()
         battle?.stop()
         battle = null
         stopSessionThen {
             if (capturer !== cap) return@stopSessionThen
             loop?.stop()
+            if (relayoutTried) {
+                overlay?.setResult("截屏画面异常（横竖切换后的残帧），请把手机横竖切换一次")
+                overlay?.setAlert(true)
+                refreshAxisLabel()
+                return@stopSessionThen
+            }
+            relayoutTried = true
+            Log.w(TAG, "截到残帧，重排采集画布")
             val ok = cap.relayout()
             Log.i(TAG, "残帧重排${if (ok) "完成" else "失败"}")
             overlay?.setStatus(
                 when {
                     !ok -> "截屏画面异常，重排失败，请把手机横竖切换一次"
-                    battleWasRunning -> "截屏画面异常，已停止跑轴并重排画布"
+                    battleWasRunning -> "截屏画面异常，已停止执行并重排画布"
                     else -> "截屏画面异常，已重排画布"
                 }
             )
@@ -280,6 +292,7 @@ class OverlayService : Service() {
         overlay = OverlayView(this, windowManager, params).also {
             // 先弹开跑设置框（局数 / 果实 / 补体力上限）；局数 = 1 走原来的 startBattle()。
             it.onStartBattle = { showStartDialog() }
+            it.onStartLevelUp = ::startLevelUp
             // 显式 lambda 而不是 ::stopBattle：后者会把带默认值的 resumeObserve
             // 这个参数一起暴露出去，而按钮永远只该走"恢复观察"那一条路径。
             it.onStopBattle = { stopBattle() }
@@ -351,7 +364,7 @@ class OverlayService : Service() {
             Log.e(TAG, "读当前轴名失败", e)
             null
         } ?: "（轴库为空）"
-        overlay?.setAxis(name, canSwitch = !running)
+        overlay?.setAxis(name, canSwitch = !running, leveling = session is LevelUpLoop)
     }
 
     @Suppress("DEPRECATION")
@@ -388,6 +401,7 @@ class OverlayService : Service() {
                 return
             }
             // 必须在 createVirtualDisplay 之前注册，Android 14+ 不注册会抛 IllegalStateException。
+            capturedContentVisible = true
             proj.registerCallback(projectionCallback, null)
             projection = proj
 
@@ -404,7 +418,8 @@ class OverlayService : Service() {
                     capturer = cap,
                     onState = { state, ms ->
                         mainHandler.post {
-                            overlay?.setStatus(formatState(state, ms))
+                            if (running || capturer !== cap) return@post
+                            overlay?.setStatus(formatState(state, ms), state.scene.overlayTitle())
                             // 只在场景恢复可识别时才清除告警红——如果这一帧仍是
                             // UNKNOWN，说明可能正处于「连续 30 帧」的累计过程中或
                             // 刚报过错，不应该把 ObserveLoop 刚设置的告警立刻抹掉。
@@ -413,8 +428,25 @@ class OverlayService : Service() {
                     },
                     onError = { msg ->
                         mainHandler.post {
+                            if (running || capturer !== cap) return@post
                             overlay?.setStatus(msg)
                             overlay?.setAlert(true)
+                        }
+                    },
+                    onLevelUp = { scene ->
+                        mainHandler.post {
+                            if (running || capturer !== cap) return@post
+                            val title = when (scene) {
+                                LevelUpScene.EMPTY -> "从者强化 · 待选材"
+                                LevelUpScene.ASCENDABLE -> "可灵基再临"
+                                LevelUpScene.OVERFLOW -> "经验溢出"
+                                LevelUpScene.ASCENSION_BLOCKED -> "再临材料不足"
+                                LevelUpScene.DUPLICATE -> "确认重复从者"
+                                LevelUpScene.NO_MATERIALS -> "无匹配的经验卡"
+                                else -> scene.label
+                            }
+                            overlay?.setStatus("从者强化 · ${scene.label}", title)
+                            overlay?.setAlert(false)
                         }
                     },
                     // Plan 2 Task 0 的分段计时。555 帧基线已经采完并写进 spec §2.2，
@@ -442,11 +474,11 @@ class OverlayService : Service() {
         }
     }
 
-    private fun runPrereqs(): Triple<MediaProjectionCapturer, InjectService, Axis>? {
-        refreshAxisLabel()
+    /** 从者升级和跑轴都要先确认截屏及输入可用。 */
+    private fun inputPrereqs(): Pair<MediaProjectionCapturer, InjectService>? {
         val cap = capturer
         if (cap == null) {
-            overlay?.setStatus("截屏尚未就绪，无法跑轴")
+            overlay?.setStatus("截屏尚未就绪，无法开始")
             overlay?.setAlert(true)
             return null
         }
@@ -463,8 +495,15 @@ class OverlayService : Service() {
         if (injector == null) {
             overlay?.setStatus("无障碍服务未连接——请到系统设置里开启后重试")
             overlay?.setAlert(true)
+            toast("无障碍服务未连接，请到系统设置里开启后重试")
             return null
         }
+        return cap to injector
+    }
+
+    private fun runPrereqs(): Triple<MediaProjectionCapturer, InjectService, Axis>? {
+        refreshAxisLabel()
+        val (cap, injector) = inputPrereqs() ?: return null
         val store = axisStore()
         val currentId = store.currentId()
         if (currentId == null) {
@@ -488,6 +527,43 @@ class OverlayService : Service() {
             return null
         }
         return Triple(cap, injector, axis)
+    }
+
+    private fun startLevelUp(autoAscend: Boolean) {
+        if (running || startDialog != null || axisPicker != null) return
+        if (!capturedContentVisible) {
+            toast("请回到游戏的从者强化页再开始升级")
+            return
+        }
+        val (cap, injector) = inputPrereqs() ?: return
+        loop?.stop()
+        overlay?.setAlert(false)
+        overlay?.setStatus("正在检查从者强化页")
+        lateinit var created: LevelUpLoop
+        fun show(message: String, finished: Boolean = false, alert: Boolean = false) {
+            mainHandler.post {
+                if (session !== created || afterSessionExit.isNotEmpty()) return@post
+                if (finished || alert) overlay?.setResult(message) else overlay?.setStatus(message)
+                overlay?.setAlert(alert)
+                if (finished) overlay?.setExpanded(true)
+            }
+        }
+        created = LevelUpLoop(
+            capturer = cap,
+            injector = injector,
+            autoAscend = autoAscend,
+            onStatus = { show(it) },
+            onFinished = { show(it, finished = true) },
+            onHalt = { report, frame ->
+                show(report, alert = true)
+                dumpHalt(report, frame)
+            },
+            onExit = { mainHandler.post { onSessionExit(created) } },
+        )
+        session = created
+        refreshAxisLabel()
+        overlay?.setExpanded(false)
+        created.start()
     }
 
     /**
@@ -614,14 +690,14 @@ class OverlayService : Service() {
             // 不恢复观察（同单局的 resumeObserve = false）：结果文案要留在面板上。
             onFinished = { message ->
                 mainHandler.post {
-                    overlay?.setStatus(message)
+                    overlay?.setResult(message)
                     overlay?.setAlert(false)
                     overlay?.setExpanded(true)
                 }
             },
             onHalt = { report, frame ->
                 mainHandler.post {
-                    overlay?.setStatus(report.lineSequence().first())
+                    overlay?.setResult(report.lineSequence().first())
                     overlay?.setAlert(true)
                 }
                 dumpHalt(report, frame)
@@ -653,7 +729,7 @@ class OverlayService : Service() {
             onStatus = { text -> mainHandler.post { overlay?.setStatus(text) } },
             onFinished = { message ->
                 mainHandler.post {
-                    overlay?.setStatus(message)
+                    overlay?.setResult(message)
                     overlay?.setAlert(false)
                     // 正常收尾也要展开：跑完了这件事收在圆点里看不见。
                     // 停机那条路径不用在这里写——setAlert(true) 自己会展开。
@@ -665,7 +741,7 @@ class OverlayService : Service() {
                 // 先把报告推上面板，再落盘：dump 要写一整帧 PNG（几百毫秒），
                 // 挡在前面会让面板迟迟不变红。
                 mainHandler.post {
-                    overlay?.setStatus(report.lineSequence().first())
+                    overlay?.setResult(report.lineSequence().first())
                     overlay?.setAlert(true)
                 }
                 dumpHalt(report, frame)

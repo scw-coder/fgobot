@@ -2,6 +2,20 @@ package fgobot.app
 
 import fgobot.vision.BattleState
 import fgobot.vision.CardType
+import fgobot.vision.Scene
+
+/** 面板标题保持简短，完整采样耗时和识别数据在详情里显示。 */
+internal fun Scene.overlayTitle(): String = when (this) {
+    Scene.SKILL_PHASE -> "技能阶段"
+    Scene.TARGET_SELECT -> "选择目标"
+    Scene.ORDER_CHANGE -> "更换从者"
+    Scene.SERVANT_DETAIL -> "从者详情"
+    Scene.CARD_SELECT -> "指令卡选择"
+    Scene.WAVE_TRANSITION -> "波次切换"
+    Scene.BATTLE_END -> "战斗结束"
+    Scene.ANIMATING -> "动画播放中"
+    Scene.UNKNOWN -> "等待识别"
+}
 
 /**
  * 把一帧识别结果格式化成悬浮窗上显示的多行文本。
